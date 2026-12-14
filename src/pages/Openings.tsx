@@ -1,0 +1,407 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Chess } from 'chess.js';
+import { explainMove, explainShort } from '../lib/explainMove';
+import { BookOpen, Plus, Puzzle as PuzzleIcon, Search } from 'lucide-react';
+import Board, { type BoardMove } from '../components/Board';
+import { Layout } from './Play';
+import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, SideChip, Tico } from '../components/ui';
+import { fenAfter } from '../content/openings';
+import { t } from '../content/strings';
+import { useStore } from '../lib/store';
+import { lineStatus, schedule, STATUS_COLOR, type Grade } from '../lib/fsrs';
+import {
+  fromCustom, loadRepertoires, moveOrder, moveStory, progressOf, tierLines, verboseMove, type RepLine, type Repertoire, type Tier,
+} from '../lib/repertoire';
+import { evaluate, whiteCp } from '../lib/engine';
+import { playMoveSound, sound } from '../lib/sound';
+import type { Arrow } from '../lib/types';
+
+type Filter = 'all' | 'w' | 'b';
+type View = { kind: 'detail' } | { kind: 'train'; queue: RepLine[] };
+
+/** Lines per Learn session, like a short lesson. */
+const LEARN_BATCH = 5;
+
+function useRepertoires() {
+  const custom = useStore((s) => s.customOpenings);
+  const [data, setData] = useState<{ reps: Repertoire[]; bands: number[] } | null>(null);
+  useEffect(() => { loadRepertoires().then(setData); }, []);
+  const reps = useMemo(() => (data ? [...data.reps, ...custom.map(fromCustom)] : null), [data, custom]);
+  return { reps, bands: data?.bands ?? [0] };
+}
+
+function useTier(id: string): [Tier, (t: Tier) => void] {
+  const k = `tempo.tier.${id}`;
+  const [tier, setTier] = useState<Tier>(() => (localStorage.getItem(k) as Tier) || 'essentials');
+  return [tier, (v) => { localStorage.setItem(k, v); setTier(v); }];
+}
+
+const pct = (w: number) => (w >= 0.095 ? `${Math.round(w * 100)}%` : w >= 0.01 ? `${(w * 100).toFixed(1)}%` : '<1%');
+/** "5.Nf3" or "5...Nf6" for the move at index `i`. */
+const moveLabel = (moves: string[], i: number) => `${Math.floor(i / 2) + 1}${i % 2 ? '...' : '.'}${moves[i]}`;
+
+/** Why the move at index `i` of a line from the start position is played. */
+function explainOf(moves: string[], i: number, short = false): string {
+  const fen = fenAfter(moves.slice(0, i));
+  const prev = i > 0 ? verboseMove(fenAfter(moves.slice(0, i - 1)), moves[i - 1]) : undefined;
+  return short ? explainShort(fen, moves[i], prev) : explainMove(fen, moves[i], prev);
+}
+
+/** Played moves; tap one to read why it was played. */
+function MoveList({ moves, selected, onPick }: { moves: string[]; selected: number | null; onPick: (i: number) => void }) {
+  return (
+    <p className="mono text-[15px] text-ink-2 leading-relaxed min-h-[48px] flex flex-wrap gap-x-1">
+      {moves.map((m, i) => (
+        <button key={i} type="button" onClick={() => onPick(i)}
+          className={`rounded-[8px] px-1 hover:bg-sun-tint ${selected === i ? 'bg-sun-tint text-ink font-bold' : ''}`}>
+          {i % 2 === 0 ? `${i / 2 + 1}.` : ''}{m}
+        </button>
+      ))}
+    </p>
+  );
+}
+
+const numbered = (moves: string[], from = 0) => moves.map((m, i) => ((from + i) % 2 === 0 ? `${(from + i) / 2 + 1}.${m}` : m)).join(' ');
+
+export default function Openings() {
+  const { reps } = useRepertoires();
+  const srs = useStore((s) => s.srs);
+  const [params, setParams] = useSearchParams();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  if (!reps) return <div className="card flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.openings.loading}</p></div>;
+  const open = reps.find((r) => r.id === params.get('o'));
+  if (open) return <Detail key={open.id} rep={open} onBack={() => setParams({})} />;
+
+  const q = query.trim().toLowerCase();
+  const shown = reps.filter((r) => (filter === 'all' || r.side === filter) && (!q || r.name.toLowerCase().includes(q)));
+  // Repertoires you have started come first
+  const started = (r: Repertoire) => r.lines.some((l) => srs[l.id]);
+  shown.sort((a, b) => Number(started(b)) - Number(started(a)));
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="h1">{t.openings.title}</h1>
+        </div>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <label className="flex items-center gap-2 px-4 min-h-[48px] rounded-[16px] bg-card" style={{ border: '2px solid var(--line)' }}>
+            <Search size={18} aria-hidden className="text-muted" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.openings.search} aria-label={t.openings.search}
+              className="bg-transparent outline-none text-[16px] font-semibold w-[160px]" />
+          </label>
+          {(['all', 'w', 'b'] as Filter[]).map((f) => <Pill key={f} on={filter === f} onClick={() => setFilter(f)}>{t.openings.filters[f]}</Pill>)}
+          <PrimaryButton color="ink" small onClick={() => setAdding(true)} className="!mb-0"><Plus size={20} aria-hidden />{t.openings.add}</PrimaryButton>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 min-[600px]:grid-cols-2 min-[1100px]:grid-cols-4 gap-4">
+        {shown.map((r) => <RepCard key={r.id} rep={r} onOpen={() => setParams({ o: r.id })} />)}
+      </div>
+      {adding && <AddOpening onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+function RepCard({ rep, onOpen }: { rep: Repertoire; onOpen: () => void }) {
+  const srs = useStore((s) => s.srs);
+  const [tier] = useTier(rep.id);
+  const p = progressOf(rep, tier, srs);
+  return (
+    <button type="button" onClick={onOpen} className="tint-card !p-4 flex flex-col gap-3 text-left cursor-pointer hover:-translate-y-0.5 transition-transform" style={{ background: rep.tint }}>
+      <Board fen={fenAfter(rep.key)} orientation={rep.side === 'w' ? 'white' : 'black'} label={t.a11y.keyPosition(rep.name)} />
+      <div className="flex items-start justify-between gap-2">
+        <span className="h2 !text-[22px]">{rep.name}</span>
+        <SideChip side={rep.side} />
+      </div>
+      <div className="flex items-center gap-3">
+        <ProgressBar value={p.seen / p.total} color="var(--ink)" className="flex-1" />
+        <span className="text-[15px] font-extrabold mono">{p.seen}/{p.total}</span>
+      </div>
+    </button>
+  );
+}
+
+function AddOpening({ onClose }: { onClose: () => void }) {
+  const add = useStore((s) => s.addOpening);
+  const [name, setName] = useState('');
+  const [side, setSide] = useState<'w' | 'b'>('w');
+  const [moves, setMoves] = useState('');
+  const [err, setErr] = useState(false);
+  const save = () => {
+    const rows = moves.split('\n').map((r) => r.replace(/\d+\.(\.\.)?/g, ' ').trim().split(/\s+/).filter(Boolean)).filter((r) => r.length);
+    let sans: string[][];
+    try {
+      sans = rows.map((r) => { const c = new Chess(); return r.map((m) => c.move(m).san); });
+    } catch { setErr(true); return; }
+    if (!name.trim() || !sans.length) { setErr(true); return; }
+    const id = `custom-${Date.now()}`;
+    add({
+      id, name: name.trim(), side, tint: side === 'w' ? 'var(--card)' : 'var(--card-soft)', key: sans[0].slice(0, 4).join(' '),
+      lines: sans.map((r, i) => ({ id: `${id}-${i}`, name: sans.length > 1 ? t.openings.customLine(i + 1) : t.openings.mainLine, moves: r.join(' ') })),
+    });
+    onClose();
+  };
+  const input = 'w-full px-4 rounded-[16px] bg-card text-[17px] font-semibold outline-none focus:border-ink';
+  return (
+    <Modal label={t.openings.addTitle} onClose={onClose}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <h2 className="h2">{t.openings.addTitle}</h2>
+        <label className="flex flex-col gap-1.5"><span className="label text-muted">{t.openings.addName}</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} className={`${input} min-h-[52px]`} style={{ border: '2px solid var(--line)' }} /></label>
+        <div className="flex flex-col gap-1.5"><span className="label text-muted">{t.openings.addSide}</span>
+          <div className="grid grid-cols-2 gap-2"><Pill on={side === 'w'} onClick={() => setSide('w')}>{t.openings.filters.w}</Pill><Pill on={side === 'b'} onClick={() => setSide('b')}>{t.openings.filters.b}</Pill></div></div>
+        <label className="flex flex-col gap-1.5"><span className="label text-muted">{t.openings.addMoves}</span>
+          <textarea value={moves} onChange={(e) => { setMoves(e.target.value); setErr(false); }} rows={4} placeholder="e4 e5 Nf3 Nc6 Bb5" className={`${input} py-3 mono`} style={{ border: '2px solid var(--line)' }} /></label>
+        {err && <p style={{ color: 'var(--bad)' }}>{t.openings.addError}</p>}
+        <PrimaryButton type="submit" color="sun">{t.openings.addSave}</PrimaryButton>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------- Detail ----------
+
+function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
+  const srs = useStore((s) => s.srs);
+  const [tier, setTier] = useTier(rep.id);
+  const [view, setView] = useState<View>({ kind: 'detail' });
+  const [sel, setSel] = useState<string | null>(null);
+  const lines = tierLines(rep, tier);
+  const p = progressOf(rep, tier, srs);
+  const fresh = lines.filter((l) => !srs[l.id]);
+  const selLine = rep.lines.find((l) => l.id === sel);
+  const sideName = t.common.side[rep.side];
+  const orientation = rep.side === 'w' ? 'white' : 'black';
+
+  const back = () => setView({ kind: 'detail' });
+  if (view.kind === 'train') return <Trainer rep={rep} queue={view.queue} onStop={back} />;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <SecondaryButton onClick={onBack} className="self-start">{t.openings.all}</SecondaryButton>
+      <Layout board={<Board fen={fenAfter(selLine ? selLine.moves : rep.key)} orientation={orientation} label={t.a11y.keyPosition(rep.name)} />} panel={
+        <div className="flex flex-col gap-4">
+          <div className="tint-card !p-5 flex flex-col gap-3" style={{ background: rep.tint }}>
+            <div>
+              <div className="label text-muted">{t.openings.playAs(sideName)}</div>
+              <h1 className="h2 !text-[30px]">{rep.name}</h1>
+            </div>
+            {!rep.custom && (
+              <div className="flex flex-col gap-1.5">
+                <div role="radiogroup" aria-label={t.openings.tier} className="grid grid-cols-2 gap-2">
+                  {(['essentials', 'full'] as Tier[]).map((k) => (
+                    <Pill key={k} on={tier === k} onClick={() => setTier(k)} role="radio" aria-checked={tier === k}>
+                      {t.openings.tiers[k]} · <span className="mono">{tierLines(rep, k).length}</span>
+                    </Pill>
+                  ))}
+                </div>
+                <p className="text-[14px] text-ink-2">{t.openings.tierHint[tier]}</p>
+              </div>
+            )}
+            <div className="flex items-center gap-3">
+              <ProgressBar value={p.seen / p.total} color="var(--ink)" className="flex-1" />
+              <span className="text-[15px] font-extrabold">{t.openings.learned(p.seen, p.total)}</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <ModeTile icon={<BookOpen aria-hidden />} color="var(--cobalt)" title={t.openings.modes.learn} sub={t.openings.modes.learnSub(fresh.length)}
+              disabled={!fresh.length} onClick={() => setView({ kind: 'train', queue: fresh.slice(0, LEARN_BATCH) })} />
+            {!rep.custom && <ModeTile icon={<PuzzleIcon aria-hidden />} color="var(--teal)" title={t.openings.modes.puzzles} sub={t.openings.modes.puzzlesSub} to={`/puzzles/opening?rep=${rep.id}`} />}
+          </div>
+
+          <div className="card !p-4 flex flex-col gap-1">
+            <div className="label text-muted px-2 pb-1">{t.openings.lines}</div>
+            <div role="radiogroup" aria-label={t.openings.lines} className="flex flex-col gap-1 max-h-[460px] overflow-y-auto">
+              {lines.map((l) => {
+                const st = lineStatus(srs[l.id]);
+                const on = sel === l.id;
+                return (
+                  <div key={l.id} className="rounded-[14px]" style={{ background: on ? 'var(--card-soft)' : undefined, boxShadow: on ? 'inset 0 0 0 2px var(--ink)' : undefined }}>
+                    <button type="button" role="radio" aria-checked={on} onClick={() => setSel(on ? null : l.id)} className="w-full flex items-center gap-3 min-h-[50px] px-3 text-left cursor-pointer">
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ background: STATUS_COLOR[st] }} title={t.openings.status[st]} aria-label={t.openings.status[st]} role="img" />
+                      <span className="flex-1 text-[16px] font-bold leading-snug">{l.name}</span>
+                      {!rep.custom && <span className="text-[13px] font-extrabold text-muted whitespace-nowrap">{t.openings.freq(pct(l.weight))}</span>}
+                    </button>
+                    {on && (
+                      <div className="px-3 pb-3 flex flex-col gap-2">
+                        <p className="mono text-[14px] text-ink-2 leading-relaxed">{numbered(l.moves.split(' '))}</p>
+                        <SecondaryButton className="!min-h-[44px] self-start" onClick={() => setView({ kind: 'train', queue: [l] })}>{t.openings.learnThis}</SecondaryButton>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      } />
+    </div>
+  );
+}
+
+function ModeTile({ icon, color, title, sub, onClick, to, disabled }: { icon: React.ReactNode; color: string; title: string; sub: string; onClick?: () => void; to?: string; disabled?: boolean }) {
+  const inner = (
+    <>
+      <span className="w-10 h-10 rounded-[12px] grid place-items-center text-white shrink-0" style={{ background: disabled ? 'var(--line)' : color }}>{icon}</span>
+      <span className="flex flex-col min-w-0">
+        <span className="text-[17px] font-extrabold">{title}</span>
+        <span className="text-[13px] font-bold text-ink-2 leading-tight">{sub}</span>
+      </span>
+    </>
+  );
+  const cls = `card !p-3 flex items-center gap-3 text-left ${disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:-translate-y-0.5 transition-transform'}`;
+  if (to && !disabled) return <Link to={to} className={cls}>{inner}</Link>;
+  return <button type="button" className={cls} onClick={onClick} disabled={disabled}>{inner}</button>;
+}
+
+// ---------- Engine verdict on an off-repertoire move ----------
+
+/** Pawns the player gives away with `san` compared with the repertoire move (0 if it is as good). */
+async function lossOf(fen: string, san: string, repSan: string, side: 'w' | 'b'): Promise<number> {
+  const after = (m: string) => { const c = new Chess(fen); c.move(m); return c.fen(); };
+  const [mine, rep] = await Promise.all([evaluate(after(san), 12), evaluate(after(repSan), 12)]);
+  const pov = (cp: number) => (side === 'w' ? cp : -cp);
+  return Math.max(0, (pov(whiteCp(rep)) - pov(whiteCp(mine))) / 100);
+}
+const ALSO_GOOD = 0.5;
+
+// ---------- Learn ----------
+
+type Feedback = { kind: 'checking' | 'alt' | 'bad'; text: string } | null;
+
+function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; onStop: () => void }) {
+  const srsAll = useStore((s) => s.srs);
+  const setSrs = useStore((s) => s.setSrs);
+  const [idx, setIdx] = useState(0);
+  const line = queue[idx];
+  const moves = useMemo(() => line.moves.split(' '), [line]);
+  const [ply, setPly] = useState(0);
+  const [miss, setMiss] = useState(0);   // moves that lose something
+  const [soft, setSoft] = useState(0);   // good alternatives and hints
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [shake, setShake] = useState(0);
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
+  const [done, setDone] = useState<{ grade: Grade; cp: number | null } | null>(null);
+  const [whyPly, setWhyPly] = useState<number | null>(null); // the played move being explained
+  const token = useRef(0);
+  const side = rep.side;
+  const fen = fenAfter(moves.slice(0, ply));
+  const turn = fen.split(' ')[1];
+  const myTurn = !done && ply < moves.length && turn === side;
+  const expected = myTurn ? verboseMove(fen, moves[ply]) : null;
+
+  // Opponent moves play themselves.
+  useEffect(() => {
+    if (done || ply >= moves.length || turn === side) return;
+    const id = window.setTimeout(() => {
+      const m = new Chess(fen).move(moves[ply]);
+      playMoveSound(m);
+      setLastMove({ from: m.from, to: m.to });
+      setPly(ply + 1);
+    }, 800);
+    return () => window.clearTimeout(id);
+  }, [ply, turn, side, done, moves, fen]);
+
+  // End of the line: schedule it and ask the engine who is better.
+  useEffect(() => {
+    if (done || ply < moves.length) return;
+    const grade: Grade = miss ? 1 : soft ? 2 : 3;
+    setSrs(line.id, schedule(srsAll[line.id], grade));
+    setDone({ grade, cp: null });
+    if (grade > 1) sound.playSuccess();
+    const final = fen;
+    evaluate(final, 12).then((r) => setDone((d) => (d ? { ...d, cp: whiteCp(r) } : d))).catch(() => {});
+  }, [ply, moves.length, done, miss, soft, line.id, setSrs, srsAll, fen]);
+
+  const onMove = (bm: BoardMove) => {
+    if (!myTurn || !expected) return;
+    if (bm.san === expected.san) {
+      token.current++;
+      playMoveSound(bm.move);
+      setFeedback(null);
+      setLastMove({ from: bm.from, to: bm.to });
+      setWhyPly(ply);
+      setPly(ply + 1);
+      return;
+    }
+    setShake((s) => s + 1);
+    sound.playError();
+    const my = ++token.current;
+    setFeedback({ kind: 'checking', text: t.openings.checking });
+    lossOf(fen, bm.san, expected.san, side).then((loss) => {
+      if (token.current !== my) return;
+      if (loss <= ALSO_GOOD) { setSoft((n) => n + 1); setFeedback({ kind: 'alt', text: t.openings.alsoGood(expected.san) }); }
+      else { setMiss((n) => n + 1); setFeedback({ kind: 'bad', text: t.openings.loses(loss.toFixed(1), expected.san) }); }
+    }).catch(() => {
+      if (token.current !== my) return;
+      setMiss((n) => n + 1); setFeedback({ kind: 'bad', text: t.openings.notThis(expected.san) });
+    });
+  };
+
+  const next = () => {
+    token.current++;
+    setIdx(idx + 1); setPly(0); setMiss(0); setSoft(0); setFeedback(null); setDone(null); setLastMove(null); setWhyPly(null);
+  };
+
+  const lastWhy = useMemo(() => (ply > 0 ? explainOf(moves, ply - 1, true) : ''), [moves, ply]);
+  const why = useMemo(() => (whyPly !== null && whyPly < ply ? explainOf(moves, whyPly) : ''), [moves, whyPly, ply]);
+
+  // What Otto says: what the opponent just did, then (when shown) what to play.
+  let msg: React.ReactNode;
+  if (done) msg = done.grade === 1 ? t.openings.lineFail : done.grade === 2 ? t.openings.lineSoon : t.openings.linePass;
+  else if (feedback) msg = feedback.text;
+  else if (expected) {
+    const story = ply > 0 ? `${moveStory(verboseMove(fenAfter(moves.slice(0, ply - 1)), moves[ply - 1]))} ${lastWhy}` : '';
+    msg = `${story} ${moveOrder(expected)}`.trim();
+  } else msg = '…';
+
+  const showArrow = expected && feedback && feedback.kind !== 'checking';
+  const arrows: Arrow[] = showArrow && expected ? [{ from: expected.from, to: expected.to, color: 'var(--arrow-best)' }] : [];
+  const highlights = expected ? [expected.from] : [];
+  const tint = done ? (done.grade === 1 ? 'var(--bad-tint)' : 'var(--good-tint)') : feedback?.kind === 'bad' ? 'var(--bad-tint)' : feedback?.kind === 'alt' ? 'var(--sun-tint)' : 'var(--cobalt-tint)';
+
+  return (
+    <div className="flex flex-col gap-5">
+      <SecondaryButton onClick={onStop} className="self-start">{t.openings.stop}</SecondaryButton>
+      <Layout board={<Board fen={fen} orientation={side === 'w' ? 'white' : 'black'} interactive={myTurn} movable={side}
+        onMove={onMove} lastMove={lastMove} arrows={arrows} highlights={highlights} shake={shake} label={t.a11y.boards.training} />} panel={
+        <div className="card flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-3">
+            <span className="label text-muted">{t.openings.modes.learn} · {t.openings.lineOf(idx + 1, queue.length)}</span>
+            <span className="w-3 h-3 rounded-full" style={{ background: STATUS_COLOR[lineStatus(srsAll[line.id])] }} />
+          </div>
+          <h2 className="h2 !text-[24px]">{line.name}</h2>
+          <CoachBubble tint={tint}>{msg}</CoachBubble>
+          {why && whyPly !== null && (
+            <div key={whyPly} className="fade-up rounded-[20px] p-4 flex flex-col gap-1" style={{ background: 'var(--sun-tint)' }}>
+              <span className="label text-muted">{t.openings.whyTitle(moveLabel(moves, whyPly))}</span>
+              <p className="text-[16px] leading-snug font-semibold">{why}</p>
+            </div>
+          )}
+          <MoveList moves={moves.slice(0, ply)} selected={whyPly} onPick={setWhyPly} />
+          {done && (
+            <div className="flex flex-col gap-3 fade-up">
+              <div className="flex items-center gap-3">
+                <Tico mood={done.grade === 1 ? 'think' : 'cheer'} size={72} />
+                {done.cp !== null && (
+                  <div className="flex flex-col gap-1">
+                    <EvalChip cp={done.cp} />
+                    <span className="text-[14px] font-bold text-ink-2">{Math.abs(done.cp) < 40 ? t.openings.endEqual : done.cp > 0 ? t.openings.endWhite : t.openings.endBlack}</span>
+                  </div>
+                )}
+              </div>
+              {idx + 1 < queue.length
+                ? <PrimaryButton color="sun" onClick={next}>{t.openings.nextLine}</PrimaryButton>
+                : <PrimaryButton color="sun" onClick={onStop}>{t.openings.finish}</PrimaryButton>}
+            </div>
+          )}
+        </div>
+      } />
+    </div>
+  );
+}

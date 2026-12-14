@@ -1,0 +1,43 @@
+:root {
+  /* surfaces */
+  --paper: #F6F0E6;      /* page background */
+  --card: #FFFFFF;
+  --card-soft: #FBF7F1;  /* rows inside cards */
+  --line: #EADFCF;       /* 2px borders */
+  /* text */
+  --ink: #221C18;
+  --ink-2: #4A4039;
+  --muted: #6B5F56;      /* min. contrast text colour */
+  /* accents + tints */
+  --coral: #E5553B;  --coral-btn: #D8452B; --coral-shadow: #A93119; --coral-tint: #FFE4DC;   /* Play */
+  --sun: #F6B93B;    --sun-shadow: #C98B12; --sun-tint: #FFF0C2;                            /* Puzzles */
+  --cobalt: #3559D6; --cobalt-shadow: #223E9E; --cobalt-tint: #DDE8FF;                      /* Learn, Review */
+  --berry: #C93F79;  --berry-shadow: #8E2353; --berry-tint: #FBDDEA;                        /* Scenarios */
+  --teal: #1BAFA6;   --teal-tint: #D4F2EE;
+  --violet: #7B5CD6; --violet-tint: #EDE3FF;
+  --good: #5BAE4C;   --good-tint: #E3F3DC;
+  --bad: #D93A3A;    --bad-tint: #FDDCDC;
+  /* board */
+  --sq-light: #F1DFC0; --sq-dark: #B98A5E; --board-frame: #8E6440;
+  --sq-last-light: #F7E27A; --sq-last-dark: #DDB948;
+  --sq-sel-light: #F5D65A; --sq-sel-dark: #D8AC2E;
+  --arrow-best: #5BAE4C; --arrow-hint: #F08A24;
+  /* shape */
+  --r-sm: 12px; --r-md: 16px; --r-lg: 24px; --r-xl: 32px;
+  --font-display: 'Bricolage Grotesque', sans-serif;
+  --font-body: 'Figtree', system-ui, sans-serif;
+  --font-mono: 'DM Mono', monospace;
+
+  /* move ratings (from the classification table) */
+  --rate-book: #B48A5C;
+  --rate-forced: #9A8E84;
+  --rate-brilliant: #1BAFA6;
+  --rate-great: #3D7BE8;
+  --rate-best: #5BAE4C;
+  --rate-excellent: #8DB33C;
+  --rate-good: #8FA694;
+  --rate-inaccuracy: #F2C14E;
+  --rate-mistake: #EE8333;
+  --rate-miss: #E8604E;
+  --rate-blunder: #D93A3A;
+}

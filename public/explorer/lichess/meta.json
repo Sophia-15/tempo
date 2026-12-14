@@ -1,0 +1,15 @@
+{
+  "source": "Lichess open database",
+  "month": "2026-11",
+  "minRating": 2500,
+  "speeds": [
+    "blitz",
+    "rapid",
+    "classical"
+  ],
+  "plies": 30,
+  "games": 300,
+  "positions": 620,
+  "shards": 1024,
+  "builtAt": "2026-12-10T01:46:18.923Z"
+}
