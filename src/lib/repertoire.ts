@@ -22,15 +22,17 @@ export interface Repertoire {
 }
 export type Tier = 'essentials' | 'full';
 
-let cache: { reps: Repertoire[]; bands: number[]; games: number } | null = null;
-let loading: Promise<NonNullable<typeof cache>> | null = null;
+type RepData = { reps: Repertoire[]; bands: number[]; games: number };
+let cache: RepData | null = null;
+let loading: Promise<RepData> | null = null;
 
-export function loadRepertoires() {
+export function loadRepertoires(): Promise<RepData> {
   if (cache) return Promise.resolve(cache);
-  loading ??= fetch('/openings/repertoires.json').then((r) => r.json()).then((j) => {
+  loading ??= fetch('/openings/repertoires.json').then((r) => r.json()).then((j): RepData => {
     const reps = (j.repertoires as Repertoire[]).map((r) => ({ ...r, name: openingName(r.name), lines: r.lines.map((l) => ({ ...l, name: openingName(l.name) })) }));
-    cache = { reps, bands: j.bands, games: j.stats?.games ?? 0 };
-    return cache;
+    const data: RepData = { reps, bands: j.bands, games: j.stats?.games ?? 0 };
+    cache = data;
+    return data;
   });
   return loading;
 }
