@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import Board from '../components/Board';
-import { CharacterAvatar, PrimaryButton, ProgressBar, SecondaryButton, Tico, UserAvatar } from '../components/ui';
+import { CharacterAvatar, PrimaryButton, SecondaryButton, Tico, UserAvatar } from '../components/ui';
 import { characterById, OTTO } from '../content/characters';
 import { opponentOf } from '../lib/opponent';
-import { PATH_ORDER, courseById } from '../content/courses';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { dailyPuzzle, loadPuzzles, puzzleStart, puzzleTitle } from '../lib/puzzles';
@@ -19,7 +18,6 @@ function partOfDay(h: number): 'morning' | 'afternoon' | 'evening' {
 export default function Home() {
   const player = useStore((s) => s.player);
   const games = useStore((s) => s.games);
-  const lessons = useStore((s) => s.lessons);
   const attempts = useStore((s) => s.attempts);
   const activity = useStore((s) => s.activity);
   const [daily, setDaily] = useState<Puzzle | null>(null);
@@ -31,10 +29,6 @@ export default function Home() {
   const remind = hour >= 18 && !todayDone && streak > 0;
 
   const rec = characterById(recommendedId(player.rapid.value));
-  const nextId = PATH_ORDER.find((id) => !lessons[id]?.done);
-  const next = nextId ? courseById(nextId)! : null;
-  const nextIdx = nextId ? PATH_ORDER.indexOf(nextId) + 1 : 0;
-  const nextProgress = next ? (lessons[next.id]?.page ?? 0) / next.pages.length : 1;
   const dailySolved = daily && attempts.some((a) => a.mode === 'daily' && a.puzzleId === daily.id && a.solved);
 
   const last = games[0];
@@ -60,21 +54,21 @@ export default function Home() {
         </div>
 
         <div className="tint-card flex flex-col gap-3" style={{ background: 'var(--sun-tint)' }}>
-          <span className="label" style={{ color: 'var(--sun-shadow)' }}>{t.home.dailyLabel}</span>
+          <span className="label" style={{ color: 'var(--sun-text)' }}>{t.home.dailyLabel}</span>
           <div className="w-[150px]">
-            {daily ? <Board fen={puzzleStart(daily).fen} orientation={puzzleStart(daily).side === 'w' ? 'white' : 'black'} label={t.a11y.boards.dailyPos} />
-              : <div className="w-[150px] aspect-square rounded-[8px] bg-card-soft" />}
+            {daily ? <Board fen={puzzleStart(daily).fen} orientation={puzzleStart(daily).side === 'w' ? 'white' : 'black'} label={t.a11y.boards.dailyPos} still />
+              : <div className="w-[150px] aspect-square rounded-[6px] bg-card-soft" />}
           </div>
           <h2 className="h2 !text-[26px] flex-1">{daily ? puzzleTitle(daily) : t.common.loading}</h2>
           <PrimaryButton color="ink" small to="/puzzles/daily">{dailySolved ? t.home.solvedToday : t.home.solve}</PrimaryButton>
         </div>
 
         <div className="tint-card flex flex-col gap-3" style={{ background: 'var(--cobalt-tint)' }}>
-          <span className="label" style={{ color: 'var(--cobalt)' }}>{t.home.learnLabel}</span>
+          <span className="label" style={{ color: 'var(--cobalt-text)' }}>{t.home.learnLabel}</span>
           <CharacterAvatar src={OTTO.avatar} alt={OTTO.name} size={104} style={{ border: '4px solid #fff' }} />
-          <h2 className="h2 !text-[26px] flex-1">{next ? t.home.lesson(nextIdx, next.title) : t.home.allLessonsDone}</h2>
-          <ProgressBar value={nextProgress} />
-          <PrimaryButton color="cobalt" small to={next ? `/learn/course/${next.id}` : '/learn'}>{t.common.continue}</PrimaryButton>
+          <h2 className="h2 !text-[26px]">{t.learn.tools.openings[0]}</h2>
+          <p className="text-[16px] text-ink-2 flex-1">{t.learn.tools.openings[1]}</p>
+          <PrimaryButton color="cobalt" small to="/learn/openings">{t.common.continue}</PrimaryButton>
         </div>
       </section>
 

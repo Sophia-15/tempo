@@ -1,5 +1,5 @@
 // Move ratings and accuracy from Stockfish evaluations before and after each move.
-import { Chess, type Square } from 'chess.js';
+import { Chess, type Move, type Square } from 'chess.js';
 import type { Game, MoveRating } from './types';
 import { evaluate, winChance, terminalCp, type EvalResult } from './engine';
 import { ecoAt, loadEco } from './eco';
@@ -10,17 +10,28 @@ export const REVIEW_DEPTH = 16;
 const VAL: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 
 /** Static exchange: what the side to move wins by capturing on `sq` (in pawns, >= 0). */
-export function see(fen: string, sq: string, depth = 0): number {
+export function see(fen: string, sq: string): number {
+  return seeOn(new Chess(fen), sq as Square, 0);
+}
+
+/**
+ * The exchange on one board, by making and undoing moves (no FEN parsing per step), and only
+ * generating moves for the pieces that attack the square: this runs on every move in a game.
+ */
+function seeOn(c: Chess, sq: Square, depth: number): number {
   if (depth > 12) return 0;
-  const c = new Chess(fen);
-  const target = c.get(sq as Square);
+  const target = c.get(sq);
   if (!target) return 0;
-  const caps = c.moves({ verbose: true }).filter((m) => m.to === sq && (m.flags.includes('c')));
-  if (!caps.length) return 0;
-  caps.sort((a, b) => VAL[a.piece] - VAL[b.piece]);
-  const m = caps[0];
+  let m: Move | null = null;
+  for (const from of c.attackers(sq, c.turn())) {
+    for (const x of c.moves({ square: from, verbose: true })) {
+      if (x.to === sq && x.flags.includes('c') && (!m || VAL[x.piece] < VAL[m.piece])) m = x;
+    }
+  }
+  if (!m) return 0;
   c.move(m);
-  const gain = VAL[target.type] + (m.promotion ? VAL[m.promotion] - 1 : 0) - see(c.fen(), sq, depth + 1);
+  const gain = VAL[target.type] + (m.promotion ? VAL[m.promotion] - 1 : 0) - seeOn(c, sq, depth + 1);
+  c.undo();
   return Math.max(0, gain);
 }
 
@@ -31,10 +42,9 @@ export function sacrificeSize(fenBefore: string, uci: string): number {
   if (!m) return 0;
   if (c.isCheckmate()) return 0;
   const captured = m.captured ? VAL[m.captured] : 0;
-  const after = c.fen();
   let worst = 0;
   for (const row of c.board()) for (const p of row) {
-    if (p && p.color === m.color && p.type !== 'k') worst = Math.max(worst, see(after, p.square));
+    if (p && p.color === m.color && p.type !== 'k') worst = Math.max(worst, seeOn(c, p.square, 0));
   }
   return worst - captured;
 }

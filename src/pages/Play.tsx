@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import PieceArt from '../components/PieceArt';
+import { useWidePage } from '../components/useWidePage';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Shuffle } from 'lucide-react';
@@ -9,7 +11,7 @@ import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton
 import { CHARACTERS, OTTO, characterById, pickLine } from '../content/characters';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
-import { evaluate, engine, winChance, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
+import { evaluate, engine, botEngine, winChance, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { botMove } from '../lib/bots';
 import { loadEco, openingOf } from '../lib/eco';
 import { rateLive, sacrificeSize } from '../lib/classify';
@@ -19,7 +21,6 @@ import { openingName } from '../lib/openingNames';
 
 type TimeId = 'casual' | '10' | '5' | '3';
 type SideId = 'w' | 'random' | 'b';
-interface ChatMsg { id: number; text: string; who: 'bot' | 'otto' }
 interface EndState { result: Game['result']; reason: Game['endReason']; game?: Game }
 
 const fmtClock = (ms: number) => {
@@ -57,7 +58,7 @@ export default function Play() {
   // Live move ratings: each ply is rated once both its positions have an evaluation.
   const [ratings, setRatings] = useState<(MoveRating | null)[]>([]);
   const evals = useRef(new Map<string, EvalResult>());
-  const plies = useRef<{ before: string; after: string; uci: string }[]>([]);
+  const plies = useRef<{ before: string; after: string; uci: string; rating?: MoveRating }[]>([]);
   const chatId = useRef(0);
   const saidLosing = useRef(false);
   const fen = fens[fens.length - 1];
@@ -66,6 +67,7 @@ export default function Play() {
     setChat((c) => [...c, { id: chatId.current++, text, who }].slice(-3));
   }, []);
   const botSays = useCallback((c: Character, s: ChatSituation) => say(pickLine(c, s)), [say]);
+
 
   // Endgame practice links start straight into a game.
   useEffect(() => {
@@ -80,18 +82,20 @@ export default function Play() {
     const pc: 'w' | 'b' = fromFen ? (f.split(' ')[1] as 'w' | 'b') : side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
     token.current++;
     engine.newGame();
+    botEngine.warm();
+    botEngine.newGame();
     setStartFen(f);
     setFens([f]);
     setSans([]);
     setLastMove(null);
     setPlayerColor(pc);
     setClocks(time === 'casual' || fromFen ? null : { w: Number(time) * 60000, b: Number(time) * 60000 });
-    setChat([]);
     setEnd(null);
     setShowEnd(false);
     setHint(null);
     setEvalRes(null);
     setRatings([]);
+    setChat([]);
     evals.current.clear();
     plies.current = [];
     loadEco().catch(() => {});
@@ -103,16 +107,19 @@ export default function Play() {
     if (new Chess(f).turn() !== pc) runBot(f, [], token.current, pc);
   }
 
-  /** Store an evaluation and rate any move it completes. */
+  /** Store an evaluation and rate any move it completes. Each move is rated once, kept on its ply. */
   const gotEval = (r: EvalResult) => {
     evals.current.set(r.fen, r);
     plies.current.forEach((p, i) => {
+      if (p.rating) return;
       const b = evals.current.get(p.before), a = evals.current.get(p.after);
       if (!b || !a) return;
+      const rating = rateLive(p.before, b, p.uci, p.after, a, i);
+      p.rating = rating;
       setRatings((rs) => {
         if (rs[i]) return rs;
         const next = [...rs];
-        next[i] = rateLive(p.before, b, p.uci, p.after, a, i);
+        next[i] = rating;
         return next;
       });
     });
@@ -123,8 +130,9 @@ export default function Play() {
     if (a) gotEval(a);
   };
 
+  /** Analyse the position once the piece has landed, so the slide is never interrupted. */
   const updateEval = (f: string, tok: number) => {
-    evaluate(f, 12, 1).then((r) => { if (tok === token.current) { setEvalRes(r); gotEval(r); } }).catch(() => {});
+    wait(SETTLE_MS).then(() => (tok === token.current ? evaluate(f, 12, 1) : Promise.reject())).then((r) => { if (tok === token.current) { setEvalRes(r); gotEval(r); } }).catch(() => {});
   };
 
   const finishGame = useCallback(async (result: Game['result'], reason: Game['endReason'], finalSans: string[], pc: 'w' | 'b') => {
@@ -164,22 +172,34 @@ export default function Play() {
     return false;
   };
 
-  const runBot = async (f: string, hist: string[], tok: number, pc: 'w' | 'b') => {
+  /**
+   * The bot's turn. If `rated` is given (the player just moved), the bot first lets the player's move
+   * be rated and the badge show, then pauses a moment, longer for a notable move, before replying.
+   * Its own search runs meanwhile on a separate engine, so the wait is never two searches in a row.
+   */
+  const runBot = async (f: string, hist: string[], tok: number, pc: 'w' | 'b', rated?: Promise<MoveRating | null>) => {
     setThinking(true);
-    const delay = 600 + Math.random() * 1400;
+    // A short human-looking pause, overlapping the search (not added to it).
+    const delay = 300 + Math.random() * 600;
+    const shown = rated
+      ? Promise.race([rated.then((r) => wait(r && NOTABLE.has(r) ? 1300 : 700)), wait(5000)])
+      : Promise.resolve();
     const isStd = startFenParam ? false : true;
     try {
-      const [choice] = await Promise.all([botMove(char, f, isStd ? hist : null), new Promise((r) => setTimeout(r, delay))]);
+      const [choice] = await Promise.all([botMove(char, f, isStd ? hist : null), wait(delay), shown]);
       if (tok !== token.current) return;
       const c = new Chess(f);
       const m = c.move(choice.uci.length > 4 ? { from: choice.uci.slice(0, 2), to: choice.uci.slice(2, 4), promotion: choice.uci[4] } : { from: choice.uci.slice(0, 2), to: choice.uci.slice(2, 4) });
       playMoveSound(m);
-      addPly(f, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
       const nextSans = [...hist, m.san];
       setFens((fs) => [...fs, c.fen()]);
       setSans(nextSans);
       setLastMove({ from: m.from, to: m.to });
+      // The board first: the rest waits until the piece has started to slide.
+      await afterPaint();
+      if (tok !== token.current) return;
       setThinking(false);
+      addPly(f, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
       if (m.san.includes('#')) { /* end line comes from finishGame */ }
       else if (m.san.includes('+') && Math.random() < 0.6) botSays(char, 'check');
       else if (m.captured && Math.random() < 0.4) botSays(char, 'capture');
@@ -195,21 +215,27 @@ export default function Play() {
     const c = new Chess(fen);
     const m = c.move({ from: bm.from, to: bm.to, promotion: bm.promotion });
     playMoveSound(m);
-    addPly(fen, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
     const nextSans = [...sans, m.san];
     setFens((fs) => [...fs, c.fen()]);
     setSans(nextSans);
     setLastMove({ from: m.from, to: m.to });
     setHint(null);
     setConfirmResign(false);
+    // The board first: the rest waits until the piece has started to slide.
+    await afterPaint();
+    if (tok !== token.current) return;
+    addPly(fen, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
     if (checkEnd(c, nextSans, playerColor)) return;
-    // React to the player's move: blunder or brilliant, judged by the live eval.
+    // Rate the player's move and react to it (blunder or brilliant) before the bot replies.
     const before = evalRes;
-    evaluate(c.fen(), 12, 1).then((after) => {
-      if (tok !== token.current) return;
+    const ply = plies.current[plies.current.length - 1];
+    // Let the piece land first, then rate the move.
+    const rated = wait(SETTLE_MS).then(() => evaluate(c.fen(), 12, 1)).then((after): MoveRating | null => {
+      if (tok !== token.current) return null;
       setEvalRes(after);
       gotEval(after);
-      if (!before || before.fen !== fen) return;
+      const rating = ply.rating ?? null;
+      if (!before || before.fen !== fen) return rating;
       const sign = playerColor === 'w' ? 1 : -1;
       const wBefore = winChance(sign * whiteCp(before)), wAfter = winChance(sign * whiteCp(after));
       if (wBefore - wAfter > 20) botSays(char, 'playerBlunder');
@@ -217,8 +243,9 @@ export default function Play() {
         botSays(char, 'playerBrilliant');
         sound.playBrilliant();
       } else if (!saidLosing.current && wAfter > 85) { saidLosing.current = true; botSays(char, 'botLosing'); }
-    }).catch(() => {});
-    runBot(c.fen(), nextSans, tok, playerColor);
+      return rating;
+    }).catch(() => null);
+    runBot(c.fen(), nextSans, tok, playerColor, rated);
   };
 
   // Clocks
@@ -270,6 +297,7 @@ export default function Play() {
     const nf = [rf.fen()];
     let lm: { from: string; to: string } | null = null;
     for (const s of nextSans) { const m = rf.move(s); nf.push(rf.fen()); lm = { from: m.from, to: m.to }; }
+    if (k < sans.length) sound.playMove();
     setSans(nextSans);
     setFens(nf);
     setLastMove(lm);
@@ -315,20 +343,19 @@ export default function Play() {
                 return (
                   <button key={c.id} type="button" role="radio" aria-checked={on} aria-label={`${c.name}, ${c.rating}`} onClick={() => setCharId(c.id)}
                     ref={on ? (el) => { if (el && el.parentElement && el.parentElement.scrollWidth > el.parentElement.clientWidth) el.parentElement.scrollLeft = el.offsetLeft - el.parentElement.clientWidth / 2 + el.clientWidth / 2; } : undefined}
-                    className="flex flex-col items-center gap-1 rounded-[18px] py-2.5 px-1 shrink-0 w-[84px] min-[900px]:w-auto cursor-pointer transition-colors"
+                    className="flex flex-col items-center gap-1 rounded-[10px] py-2.5 px-1 shrink-0 w-[84px] min-[900px]:w-auto cursor-pointer transition-colors"
                     style={{ background: on ? c.tint : 'var(--card-soft)', border: on ? '3px solid var(--ink)' : '3px solid transparent' }}>
                     <CharacterAvatar src={c.avatar} size={52} />
-                    <span className="mono text-[15px]">{c.rating}</span>
+                    <span className="num text-[15px]">{c.rating}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="rounded-[22px] p-4 flex items-center gap-4 transition-colors" style={{ background: char.tint }}>
+            <div className="rounded-[12px] p-4 flex items-center gap-4 transition-colors" style={{ background: char.tint }}>
               <CharacterAvatar src={char.avatar} alt={char.name} size={84} />
               <div className="min-w-0">
                 <div className="h2 !text-[24px]">{char.name}</div>
                 <div className="text-[15px] font-extrabold" style={{ color: char.ink }}>{t.levels[char.level] ?? char.level} · {char.rating}</div>
-                <p className="text-[16px] mt-1">&ldquo;{char.quote}&rdquo;</p>
               </div>
             </div>
             <div>
@@ -344,7 +371,7 @@ export default function Play() {
               <div className="grid grid-cols-3 gap-2">
                 {([['w', t.play.white], ['random', t.play.random], ['b', t.play.black]] as [SideId, string][]).map(([id, label]) => (
                   <Pill key={id} on={side === id} onClick={() => setSide(id)} className="!px-2">
-                    {id === 'random' ? <Shuffle size={18} className="shrink-0" aria-hidden /> : <img src={`/pieces/${id}K.svg`} alt="" className="w-6 h-6 shrink-0" />}
+                    {id === 'random' ? <Shuffle size={18} className="shrink-0" aria-hidden /> : <PieceArt code={`${id}K`} animate={false} className="w-7 h-7 shrink-0" />}
                     {label}
                   </Pill>
                 ))}
@@ -369,37 +396,38 @@ export default function Play() {
         board={
           <>
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? t.play.thinking : t.levels[char.level] ?? char.level} clock={topClock} active={turn !== playerColor && !end} />
-            <div className="flex gap-3">
+            <div className="board-row flex gap-3">
               <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />
               <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
-                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={mate ? null : checkSquare(fen)} mate={mate} />
+                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={mate ? null : checkSquare(fen)} mate={mate}
+                outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
             <PlayerBar initial={playerName[0]} name={playerName} rating={player.rapid.value} clock={bottomClock} mine active={turn === playerColor && !end} />
           </>
         }
         panel={
-          <div className="card flex flex-col gap-4">
-            <div className="flex items-center gap-3 flex-wrap">
+          <div className="play-panel card flex flex-col gap-4">
+            <div className="play-head flex items-center gap-3 flex-wrap">
               <h1 className="h2">{t.play.vs(char.first)}</h1>
               {opening && <Chip bg="var(--sun-tint)" className="max-w-full truncate">{openingName(opening.name)}</Chip>}
               {startFenParam && <Chip bg="var(--card-soft)">{t.play.practice}</Chip>}
-              <SecondaryButton className="ml-auto !min-h-[48px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
+              <SecondaryButton className="play-new ml-auto !min-h-[48px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
             </div>
-            <div className="flex flex-col gap-2.5 min-h-[150px] justify-end" aria-live="polite">
+            <div className="play-chat flex flex-col gap-2.5 min-h-[150px] justify-end" aria-live="polite">
               {chat.map((m) => m.who === 'otto'
                 ? <CoachBubble key={m.id} avatar={OTTO.avatar} tint="var(--sun-tint)" size={44} className="fade-up">{m.text}</CoachBubble>
                 : <CoachBubble key={m.id} avatar={char.avatar} alt={char.name} tint={char.tint} size={44} className="fade-up">{m.text}</CoachBubble>)}
             </div>
             <MoveList moves={sans.map((s) => ({ san: s }))} active={sans.length - 1} startsBlack={startFen.split(' ')[1] === 'b'}
-              startNumber={Number(startFen.split(' ')[5] ?? 1)} className="h-[200px]" />
+              startNumber={Number(startFen.split(' ')[5] ?? 1)} className="play-moves h-[200px]" />
             {end ? (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="play-actions grid grid-cols-2 gap-2.5">
                 <PrimaryButton color="cobalt" small disabled={!end.game} onClick={() => end.game && navigate(`/review/${end.game.id}`)}>{t.play.reviewGame}</PrimaryButton>
                 <SecondaryButton onClick={() => startGame(startFenParam ?? undefined)}>{t.play.again}</SecondaryButton>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2.5 items-start">
-                <SecondaryButton onClick={resign} style={confirmResign ? { borderColor: 'var(--bad)', color: 'var(--bad)' } : undefined}>
+              <div className="play-actions grid grid-cols-3 gap-2.5 items-start">
+                <SecondaryButton onClick={resign} style={confirmResign ? { borderColor: 'var(--bad)', color: 'var(--bad-text)' } : undefined}>
                   {confirmResign ? `${t.play.resign}?` : t.play.resign}
                 </SecondaryButton>
                 <PrimaryButton color="sun" small onClick={doHint} disabled={thinking || turn !== playerColor}>{t.play.hint}</PrimaryButton>
@@ -416,7 +444,7 @@ export default function Play() {
             <h2 className="h1 !text-[40px]">{won ? t.play.youWon : end.result === '1/2-1/2' ? t.play.draw : t.play.youLost}</h2>
             <p className="text-muted">{t.play.reason[end.reason]} · {end.result}</p>
             {end.game?.ratingDelta !== undefined && (
-              <p className="mono text-[18px]" style={{ color: end.game.ratingDelta >= 0 ? 'var(--good)' : 'var(--bad)' }}>{t.play.ratingChange(end.game.ratingDelta)}</p>
+              <p className="num text-[18px]" style={{ color: end.game.ratingDelta >= 0 ? 'var(--good-text)' : 'var(--bad-text)' }}>{t.play.ratingChange(end.game.ratingDelta)}</p>
             )}
             <div className="w-full flex flex-col gap-2.5 mt-2">
               <PrimaryButton color="cobalt" disabled={!end.game} onClick={() => end.game && navigate(`/review/${end.game.id}`)}>{t.play.reviewGame}</PrimaryButton>
@@ -433,12 +461,60 @@ export function recommendedId(rating: number): string {
   return (CHARACTERS.find((c) => c.rating > rating) ?? CHARACTERS[CHARACTERS.length - 1]).id;
 }
 
-/** Board column (max 700px) and a panel (380 to 470px); stacks under 900px. */
+interface ChatMsg { id: number; text: string; who: 'bot' | 'otto' }
+
+const WIDE = 1100;
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Resolves just after the next frame is painted. */
+const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+/** How long a piece takes to land (the .piece transition in app.css) plus a short settle. */
+const SETTLE_MS = 600;
+/** Ratings worth a longer look before the bot replies. */
+const NOTABLE = new Set<MoveRating>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
+
+/**
+ * Board column and a panel beside it (360px, 400px on large screens); stacks under 1100px.
+ * The board grows as large as the window allows: as wide as the space next to the panel
+ * and as tall as the screen below its top edge, after the bars and controls around it.
+ */
 export function Layout({ board, panel }: { board: ReactNode; panel: ReactNode }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const colRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [colW, setColW] = useState<number | null>(null);
+  useWidePage(rootRef);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current, col = colRef.current;
+    if (!root || !col) return;
+    const fit = () => {
+      const boardEl = col.querySelector<HTMLElement>('.board');
+      const page = root.closest<HTMLElement>('.page');
+      const padBottom = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 16;
+      const c = col.getBoundingClientRect(), b = boardEl?.getBoundingClientRect() ?? c;
+      // Space taken next to and around the board (eval bar, player bars, controls).
+      const extraW = c.width - b.width, extraH = c.height - b.height;
+      const top = root.getBoundingClientRect().top + window.scrollY;
+      const gap = parseFloat(getComputedStyle(root).columnGap) || 0;
+      const availW = root.clientWidth - (window.innerWidth >= WIDE ? (panelRef.current?.offsetWidth ?? 0) + gap : 0);
+      const availH = window.innerHeight - top - padBottom - extraH;
+      const size = Math.max(Math.min(280, availW - extraW), Math.min(availW - extraW, availH));
+      const next = Math.floor(size + extraW);
+      setColW((w) => (w !== null && Math.abs(w - next) < 2 ? w : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(root);
+    ro.observe(col);
+    window.addEventListener('resize', fit);
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit); };
+  }, []);
+
   return (
-    <div className="flex flex-col min-[1100px]:flex-row gap-6 min-[1100px]:gap-8 items-start">
-      <div className="w-full max-w-[700px] min-[1100px]:flex-1 flex flex-col gap-3 mx-auto min-[1100px]:mx-0">{board}</div>
-      <div className="w-full min-[1100px]:w-[420px] min-[1100px]:shrink-0 max-w-[700px] mx-auto min-[1100px]:mx-0">{panel}</div>
+    <div ref={rootRef} className="board-layout flex flex-col min-[1100px]:flex-row gap-6 items-center min-[1100px]:items-start min-[1100px]:justify-center">
+      <div ref={colRef} className="board-col flex flex-col gap-3 shrink-0 max-w-full" style={{ width: colW ?? '100%' }}>{board}</div>
+      <div ref={panelRef} className="w-full min-[1100px]:w-[320px] min-[1400px]:w-[360px] min-[1500px]:w-[400px] min-[1100px]:shrink-0 max-w-[700px]">{panel}</div>
     </div>
   );
 }

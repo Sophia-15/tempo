@@ -53,7 +53,7 @@ export default function Puzzles() {
       <Card>
         <div className="flex items-baseline justify-between gap-3 flex-wrap mb-5">
           <h2 className="h2">{t.puzzles.trail(pos.tierName, pos.level)}{pos.season > 0 && <span className="text-muted text-[18px] ml-3">{t.puzzles.season(pos.season)}</span>}</h2>
-          <span className="mono text-[17px] text-muted">{t.puzzles.points(player.puzzlePoints)}</span>
+          <span className="num text-[17px] text-muted">{t.puzzles.points(player.puzzlePoints)}</span>
         </div>
         <ol className="grid grid-cols-5 min-[700px]:grid-cols-10 gap-2.5 list-none p-0 m-0" aria-label={`Levels ${blockStart} to ${blockStart + 9} of ${LEVELS_PER_TIER}`}>
           {circles.map((n) => {
@@ -71,14 +71,14 @@ export default function Puzzles() {
         </ol>
         <div className="mt-4 flex items-center gap-3 text-[15px] text-muted">
           <div className="progress flex-1"><span style={{ width: `${(pos.into / pos.need) * 100}%`, background: 'var(--sun)' }} /></div>
-          <span className="mono">{pos.into} / {pos.need}</span>
+          <span className="num">{pos.into} / {pos.need}</span>
         </div>
       </Card>
 
       <TintCard tint="var(--coral-tint)" className="flex items-center gap-5 flex-wrap">
         <Tico mood="think" size={64} />
         <div className="flex-1 min-w-[220px]">
-          <div className="label" style={{ color: 'var(--coral-shadow)' }}>{t.puzzles.focus}</div>
+          <div className="label" style={{ color: 'var(--coral-text)' }}>{t.puzzles.focus}</div>
           {weakest ? (
             <>
               <h2 className="h2 !text-[24px]">{t.puzzles.focusLine(THEME_LABELS[weakest.theme], weakest.pct)}</h2>
@@ -96,7 +96,7 @@ export default function Puzzles() {
 function ModeCard({ to, tint, color, icon, title, sub }: { to: string; tint: string; color: string; icon: ReactNode; title: string; sub: string }) {
   return (
     <Link to={to} className="tint-card !p-5 flex items-center gap-4 no-underline text-ink hover:brightness-[0.98] transition-[filter]" style={{ background: tint }}>
-      <span className="w-12 h-12 rounded-[14px] flex items-center justify-center text-white shrink-0" style={{ background: color }}>{icon}</span>
+      <span className="w-12 h-12 rounded-[8px] flex items-center justify-center text-white shrink-0" style={{ background: color }}>{icon}</span>
       <span>
         <span className="block h2 !text-[22px]">{title}</span>
         <span className="block text-[15px] text-ink-2">{sub}</span>

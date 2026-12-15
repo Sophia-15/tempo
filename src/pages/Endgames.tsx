@@ -25,7 +25,7 @@ export default function Endgames() {
       <div className="grid grid-cols-1 min-[640px]:grid-cols-2 min-[1100px]:grid-cols-3 gap-4">
         {ENDINGS.map((e) => (
           <Link key={e.title} to={`/play?c=sage&fen=${encodeURIComponent(e.fen)}`} className="card !p-5 flex flex-col gap-3 no-underline text-ink hover:-translate-y-0.5 transition-transform">
-            <div className="w-full max-w-[260px] self-center"><Board fen={e.fen} label={e.title} /></div>
+            <div className="w-full max-w-[260px] self-center"><Board fen={e.fen} label={e.title} still /></div>
             <h2 className="h2 !text-[22px]">{e.title}</h2>
             <p className="text-[16px] text-muted flex-1">{e.sub}</p>
             <span className="btn2 self-start">{t.endgames.play}</span>

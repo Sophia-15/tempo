@@ -1,6 +1,7 @@
-// Synthesized chess sounds via the Web Audio API (no audio files).
-// Everything is wood. Piece sounds are knocks: a short band-passed noise burst (the click
-// of wood on wood) over a quick low "body" tone. Feedback sounds are pitched woodblock taps.
+// Chess sounds via the Web Audio API.
+// Piece moves use a recorded muted wooden move (public/sounds/move.mp3), varied in pitch and
+// layered for captures and castling. Until it loads, a synthesized knock stands in: a short
+// band-passed noise burst over a quick low "body" tone. Feedback sounds are woodblock taps.
 
 interface KnockOptions {
   /** Centre of the click's band, in Hz: higher sounds brighter and smaller. */
@@ -19,7 +20,19 @@ class SoundManager {
   private ctx: AudioContext | null = null;
   private out: AudioNode | null = null;
   private noise: AudioBuffer | null = null;
+  private sample: AudioBuffer | null = null;
   public enabled = true;
+
+  constructor() {
+    // Decode the move sample up front (an offline context needs no user gesture),
+    // so even the first move of a session uses it.
+    if (typeof window === 'undefined' || typeof OfflineAudioContext === 'undefined') return;
+    fetch('/sounds/move.mp3')
+      .then((r) => r.arrayBuffer())
+      .then((data) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(data))
+      .then((b) => { this.sample = b; })
+      .catch(() => { /* keep the synthesized knock */ });
+  }
 
   private getContext(): AudioContext | null {
     if (!this.enabled || typeof window === 'undefined') return null;
@@ -122,24 +135,41 @@ class SoundManager {
     osc.stop(t + 0.11);
   }
 
+  /** The move sample; `rate` shifts its pitch, with a little random variation. Returns false if not loaded yet. */
+  private thud(rate = 1, gain = 1, delay = 0): boolean {
+    const ctx = this.getContext();
+    if (!ctx || !this.out || !this.sample) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = this.sample;
+    src.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 0.06);
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(this.out);
+    src.start(ctx.currentTime + delay);
+    return true;
+  }
+
   playMove() {
+    if (this.thud(1, 2.6)) return;
     this.knock({ freq: 1500, gain: 0.55, decay: 0.05, body: 200, bodyGain: 0.28 });
   }
 
   playCapture() {
-    // Two pieces meeting: a brighter, firmer double knock.
+    // Two pieces meeting: a firmer, slightly brighter thud with the taken piece knocked aside.
+    if (this.thud(1.1, 3) && this.thud(0.86, 1.7, 0.03)) return;
     this.knock({ freq: 2100, gain: 0.6, decay: 0.06, body: 240, bodyGain: 0.3 });
     this.knock({ freq: 1200, gain: 0.45, decay: 0.07, body: 170, bodyGain: 0.25, delay: 0.022 });
   }
 
   playCastle() {
+    if (this.thud(1, 2.4) && this.thud(0.94, 2, 0.11)) return;
     this.knock({ freq: 1500, gain: 0.5, decay: 0.05, body: 200, bodyGain: 0.26 });
     this.knock({ freq: 1350, gain: 0.45, decay: 0.05, body: 185, bodyGain: 0.24, delay: 0.1 });
   }
 
   playCheck() {
-    // A sharper, higher knock with a woodblock tap on top.
-    this.knock({ freq: 2400, gain: 0.6, decay: 0.05, body: 230, bodyGain: 0.28 });
+    // The piece lands, then a woodblock tap on top.
+    if (!this.thud(1.06, 2.7)) this.knock({ freq: 2400, gain: 0.6, decay: 0.05, body: 230, bodyGain: 0.28 });
     this.woodTap(1180, 0.05, 0.4);
   }
 

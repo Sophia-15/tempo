@@ -11,10 +11,10 @@ export default function Characters() {
         <p className="text-[18px] text-ink-2 mt-2">{t.characters.sub}</p>
       </header>
 
-      <div className="tint-card flex items-center gap-5" style={{ background: 'var(--sun)' }}>
+      <div className="tint-card flex items-center gap-5" style={{ background: 'var(--sun)', color: '#221C18' }}>
         <Tico mood="cheer" size={88} />
         <div>
-          <div className="label" style={{ color: 'var(--coral-shadow)' }}>{t.characters.host}</div>
+          <div className="label" style={{ color: '#8E2A14' }}>{t.characters.host}</div>
           <h2 className="h2 !text-[28px]">{t.characters.hostName}</h2>
           <p className="text-[16px] mt-1">{t.characters.hostLine}</p>
         </div>
@@ -35,7 +35,7 @@ export default function Characters() {
           <Link key={c.id} to={`/play?c=${c.id}`} className="card !p-5 flex flex-col gap-2.5 no-underline text-ink hover:-translate-y-0.5 transition-transform" aria-label={`${t.play.go(c.name)}, ${c.rating}`}>
             <div className="flex items-start justify-between">
               <CharacterAvatar src={c.avatar} alt="" size={84} />
-              <Chip bg={c.tint} fg={c.ink} className="mono !font-medium">{c.rating}</Chip>
+              <Chip bg={c.tint} fg={c.ink} className="num">{c.rating}</Chip>
             </div>
             <h2 className="h2 !text-[22px]">{c.name}</h2>
             <div className="text-[15px] font-extrabold -mt-1.5" style={{ color: c.ink }}>{t.levels[c.level] ?? c.level}</div>

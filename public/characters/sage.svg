@@ -1,11 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath></defs>
-<g clip-path="url(#c)"><rect width="120" height="120" fill="#F3D9C4"/>
-<path d="M6 120 Q10 76 60 74 Q110 76 114 120 Z" fill="#7A5A3A"/>
-<path d="M30 96 L44 86 L60 92 L76 86 L90 96 M44 86 L46 74 M76 86 L74 74 M60 92 V110" fill="none" stroke="#5C4128" stroke-width="3" stroke-linejoin="round"/>
-<ellipse cx="60" cy="58" rx="28" ry="26" fill="#9CBF7E"/>
-<path d="M44 34 L48 22 L54 30 L60 18 L66 30 L72 22 L76 34 Z" fill="#F6B93B" stroke="#D99A1C" stroke-width="2" stroke-linejoin="round"/>
-<path d="M42 56 Q48 52 54 56 M66 56 Q72 52 78 56" fill="none" stroke="#221C18" stroke-width="3.2" stroke-linecap="round"/>
-<path d="M40 49 Q47 45 54 49 M66 49 Q73 45 80 49" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-<path d="M52 68 Q60 73 68 68" fill="none" stroke="#221C18" stroke-width="2.5" stroke-linecap="round"/>
-<path d="M50 72 Q60 100 70 72 Q60 78 50 72 Z" fill="#fff"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" role="img" aria-label="Sage the Tortoise">
+<title>Sage the Tortoise</title>
+<defs><clipPath id="Sage"><circle cx="210" cy="210" r="210"/></clipPath></defs>
+<g clip-path="url(#Sage)" stroke="#221C18" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#FFD2B0" stroke="none" d="M0 0H420V420H0Z"/>
+<path fill="#875035" d="M17 436 Q24 277 207 275 Q384 273 402 433Z"/>
+<path fill="none" stroke-width="10" d="M47 337 Q118 344 138 434 M375 339 Q310 345 285 438 M107 293 L92 353 M306 296 L326 354"/>
+<path fill="#FFE299" d="M91 439 Q103 348 210 339 Q316 343 331 438Z"/>
+<path fill="#A4C358" d="M130 286 Q150 328 160 361 Q215 381 261 361 Q271 309 288 286Z"/>
+<path fill="#A4C358" d="M66 215 C84 137 131 101 210 101 C285 101 339 138 354 215 C370 280 285 312 211 312 C131 312 51 281 66 215Z"/>
+<path fill="#8EAE46" stroke="none" d="M72 231 C84 309 331 316 350 223 Q357 300 211 306 Q84 300 72 231"/>
+<path fill="#FFF9EB" stroke="none" d="M109 174 Q149 113 191 168 Q197 182 182 177 Q154 161 130 177 Q119 184 122 176 Q99 187 109 174"/>
+<path fill="none" stroke-width="12" d="M117 210 Q145 177 177 211"/>
+<ellipse cx="111" cy="245" rx="20" ry="15" fill="#FFAB83" stroke="none"/>
+<g transform="translate(420 0) scale(-1 1)"><path fill="#FFF9EB" stroke="none" d="M109 174 Q149 113 191 168 Q197 182 182 177 Q154 161 130 177 Q119 184 122 176 Q99 187 109 174"/>
+<path fill="none" stroke-width="12" d="M117 210 Q145 177 177 211"/>
+<ellipse cx="111" cy="245" rx="20" ry="15" fill="#FFAB83" stroke="none"/>
+</g>
+<path fill="#FFFBF2" stroke-width="6" d="M178 285 Q185 265 210 279 Q237 264 242 285 Q247 307 229 332 L226 320 L210 350 L194 320 L191 332 Q173 304 178 285Z"/>
+<path fill="none" stroke-width="9" d="M164 242 Q210 281 257 241 M159 245 L168 237 M252 237 L261 244"/>
+<path fill="#FFCC38" stroke-width="9" d="M145 123 L140 78 A14 14 0 1 1 153 66 L183 83 L202 52 A14 14 0 1 1 218 52 L240 84 L269 64 A14 14 0 1 1 280 78 L276 123 Q210 107 145 123Z"/>
+<path fill="#F6B93B" stroke="none" d="M149 117 L148 101 Q212 89 273 101 L272 117 Q210 102 149 117"/>
+</g></svg>

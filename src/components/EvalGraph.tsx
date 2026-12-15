@@ -4,14 +4,14 @@ import { t } from '../content/strings';
 /** 76px area chart: white area (White's chances) over a dark background, coral marker at the current move. */
 export default function EvalGraph({ values, current, onPick }: { values: number[]; current?: number; onPick?: (i: number) => void }) {
   const n = values.length;
-  if (n < 2) return <div className="h-[76px] rounded-[16px]" style={{ background: 'var(--ink)' }} />;
+  if (n < 2) return <div className="h-[76px] rounded-[10px]" style={{ background: 'var(--ink)' }} />;
   const W = 600, H = 76;
   const x = (i: number) => (i / (n - 1)) * W;
   const y = (cp: number) => H - (winChance(cp) / 100) * H;
   const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' L');
   const area = `M0,${H} L${pts} L${W},${H} Z`;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-[76px] rounded-[16px] block cursor-pointer" style={{ background: 'var(--ink)' }}
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="w-full h-[76px] rounded-[10px] block cursor-pointer" style={{ background: 'var(--ink)' }}
       role="img" aria-label={t.a11y.evalGraph}
       onClick={(e) => {
         if (!onPick) return;

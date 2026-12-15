@@ -1,6 +1,7 @@
 import type { Character } from '../lib/types';
 import { lang } from '../lib/i18n';
 import { CHARACTERS_PT, OTTO_PT } from './pt/characters';
+import { lift, soft } from '../lib/themeColor';
 
 const BASE: Character[] = [
   {
@@ -149,14 +150,15 @@ const BASE: Character[] = [
   },
 ];
 
-export const CHARACTERS: Character[] = lang === 'pt' ? BASE.map((c) => ({ ...c, ...CHARACTERS_PT[c.id] })) : BASE;
+export const CHARACTERS: Character[] = (lang === 'pt' ? BASE.map((c) => ({ ...c, ...CHARACTERS_PT[c.id] })) : BASE)
+  .map((c) => ({ ...c, tint: soft(c.tint), ink: lift(c.ink) }));
 
 const OTTO_BASE = {
   id: 'otto', name: 'Otto the Owl', first: 'Otto', avatar: '/characters/otto.svg',
   tint: '#FFDCC2', ink: '#A93119',
   blurb: 'Sits beside you in every game review and lesson. Never says “obviously”.',
 };
-export const OTTO = lang === 'pt' ? { ...OTTO_BASE, ...OTTO_PT } : OTTO_BASE;
+export const OTTO = { ...(lang === 'pt' ? { ...OTTO_BASE, ...OTTO_PT } : OTTO_BASE), tint: soft(OTTO_BASE.tint), ink: lift(OTTO_BASE.ink) };
 
 export const characterById = (id: string): Character => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
 

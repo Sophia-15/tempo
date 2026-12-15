@@ -1,14 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath></defs>
-<g clip-path="url(#c)"><rect width="120" height="120" fill="#FFE8A3"/>
-<ellipse cx="60" cy="120" rx="46" ry="26" fill="#8A5634"/>
-<circle cx="31" cy="40" r="13" fill="#A0673F"/><circle cx="89" cy="40" r="13" fill="#A0673F"/>
-<circle cx="31" cy="40" r="7" fill="#D9A57A"/><circle cx="89" cy="40" r="7" fill="#D9A57A"/>
-<circle cx="60" cy="68" r="36" fill="#A0673F"/>
-<rect x="23" y="40" width="74" height="11" rx="3" fill="#D9472D" transform="rotate(-6 60 45)"/>
-<path d="M28 44 L92 37" stroke="#fff" stroke-width="2" opacity=".6" transform="rotate(0)"/>
-<path d="M40 58 L52 61 M80 58 L68 61" stroke="#221C18" stroke-width="3.5" stroke-linecap="round"/>
-<circle cx="47" cy="66" r="4.5" fill="#221C18"/><circle cx="48.6" cy="64.2" r="1.5" fill="#fff"/><circle cx="73" cy="66" r="4.5" fill="#221C18"/><circle cx="74.6" cy="64.2" r="1.5" fill="#fff"/>
-<ellipse cx="60" cy="84" rx="17" ry="13" fill="#E8C39E"/>
-<ellipse cx="60" cy="78" rx="6.5" ry="4.5" fill="#221C18"/>
-<path d="M53 88 Q60 93 67 88" fill="none" stroke="#221C18" stroke-width="2.5" stroke-linecap="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" role="img" aria-label="Bruno the Bear">
+<title>Bruno the Bear</title>
+<defs><clipPath id="Bruno"><circle cx="210" cy="210" r="210"/></clipPath></defs>
+<g clip-path="url(#Bruno)" stroke="#221C18" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#FFE490" stroke="none" d="M0 0H420V420H0Z"/>
+<path fill="#AA5E39" d="M56 451 Q92 333 188 328 L279 334 Q349 351 375 449Z"/>
+<path fill="none" stroke-width="8" d="M121 395 L113 420 M293 395 L302 420"/>
+<g transform="rotate(-4 210 230)"><path fill="#E5553B" stroke-width="10" d="M297 136 Q366 78 367 107 L378 151 L325 162 Q365 156 389 188 L365 230 L310 174Z"/>
+<path fill="#AA5E39" d="M87 141 C29 74 142 17 172 101 Q206 94 247 100 C268 17 387 71 332 142 C427 278 338 359 218 359 C81 359 -5 273 87 141Z"/>
+<ellipse cx="121" cy="115" rx="21" ry="21" fill="#60331F" stroke="none"/>
+<ellipse cx="295" cy="115" rx="21" ry="21" fill="#60331F" stroke="none"/>
+<path fill="#E5553B" stroke-width="10" d="M76 144 Q149 109 338 128 Q351 140 355 169 Q223 156 60 183 Q66 158 76 144Z"/>
+<path fill="#FC7456" stroke="none" d="M81 147 Q174 112 334 133 L340 143 Q183 125 76 159 Z"/>
+<ellipse cx="222" cy="290" rx="79" ry="53" fill="#F2BF8D" stroke="none"/>
+<ellipse cx="104" cy="258" rx="21" ry="15" fill="#FF997F" stroke="none"/>
+<ellipse cx="331" cy="258" rx="21" ry="15" fill="#FF997F" stroke="none"/>
+<path fill="#FFFFFF" stroke-width="8" d="M145 202 L197 227 C188 271 125 249 145 202Z"/>
+<path fill="#FFFFFF" stroke-width="8" d="M319 192 L265 224 C275 267 335 240 319 192Z"/>
+<path fill="#221C18" stroke="none" d="M168 215 L197 226 Q199 247 181 244 Q165 241 168 215 M292 209 L318 194 Q328 230 310 231 Q294 233 292 209"/>
+<path fill="none" stroke-width="15" d="M135 199 L196 227 M265 224 L323 189"/>
+<path fill="#221C18" stroke-width="5" d="M202 257 C207 245 249 246 251 258 Q252 270 228 280 Q204 272 202 257Z"/>
+<path fill="none" stroke-width="8" d="M228 277 V295"/>
+<path fill="#FFFFFF" stroke-width="9" d="M183 279 Q230 301 271 288 C259 344 182 339 183 279Z"/>
+</g>
+</g></svg>

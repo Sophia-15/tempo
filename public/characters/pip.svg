@@ -1,11 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath></defs>
-<g clip-path="url(#c)"><rect width="120" height="120" fill="#BFE3F2"/>
-<ellipse cx="60" cy="112" rx="44" ry="26" fill="#FFC82E"/>
-<path d="M57 38 C52 27 59 22 62 30 C64 22 72 26 65 38 Z" fill="#FFD43B"/>
-<circle cx="60" cy="68" r="32" fill="#FFD43B"/>
-<ellipse cx="38" cy="96" rx="9" ry="14" fill="#F5BD1F" transform="rotate(25 38 96)"/>
-<ellipse cx="82" cy="96" rx="9" ry="14" fill="#F5BD1F" transform="rotate(-25 82 96)"/>
-<circle cx="48" cy="64" r="5" fill="#221C18"/><circle cx="49.8" cy="62.0" r="1.7" fill="#fff"/><circle cx="72" cy="64" r="5" fill="#221C18"/><circle cx="73.8" cy="62.0" r="1.7" fill="#fff"/>
-<path d="M53 72 H67 L60 81 Z" fill="#F28C28" stroke="#D9701A" stroke-width="1.5" stroke-linejoin="round"/>
-<circle cx="40" cy="76" r="5" fill="#FF8FA0" opacity=".6"/><circle cx="80" cy="76" r="5" fill="#FF8FA0" opacity=".6"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" role="img" aria-label="Pip the Chick">
+<title>Pip the Chick</title>
+<defs><clipPath id="Pip"><circle cx="210" cy="210" r="210"/></clipPath></defs>
+<g clip-path="url(#Pip)" stroke="#221C18" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#A7DFF3" stroke="none" d="M0 0H420V420H0Z"/>
+<path fill="#FFCF40" d="M87 464 Q83 409 116 370 L273 364 Q304 412 302 455"/>
+<path fill="#FFCF40" d="M160 117 C126 83 167 54 190 102 C199 16 269 26 239 92 Q234 102 226 110 C318 112 370 193 342 269 C322 321 274 345 223 349 C131 366 61 317 67 239 Q70 149 160 117 Z"/>
+<path fill="#FFCF40" stroke="none" d="M125 313 Q204 347 269 319 L287 320 L284 374 L105 382Z"/>
+<ellipse cx="209" cy="432" rx="70" ry="72" fill="#FFE7A6" stroke="none"/>
+<path fill="#FFCF40" stroke-width="10" d="M158 366 C115 292 58 281 52 313 Q50 334 87 351 Q57 352 79 377 Q97 396 132 388"/>
+<path fill="#FFCF40" stroke-width="10" d="M265 355 Q338 266 366 288 Q390 308 349 338 Q383 331 363 360 Q339 383 273 374"/>
+<g transform="rotate(-14 207 225)"><ellipse cx="158" cy="211" rx="43" ry="43" fill="#FFFFFF" stroke-width="9"/>
+<ellipse cx="172" cy="201" rx="21" ry="21" fill="#221C18" stroke="none"/>
+<ellipse cx="177" cy="194" rx="6" ry="6" fill="#FFFFFF" stroke="none"/>
+<ellipse cx="269" cy="211" rx="40" ry="40" fill="#FFFFFF" stroke-width="9"/>
+<ellipse cx="281" cy="201" rx="20" ry="20" fill="#221C18" stroke="none"/>
+<ellipse cx="286" cy="194" rx="6" ry="6" fill="#FFFFFF" stroke="none"/>
+<path fill="none" stroke-width="10" d="M137 152 Q155 131 179 142 M264 151 Q283 143 299 166"/>
+<ellipse cx="122" cy="271" rx="21" ry="15" fill="#FB8950" stroke="none"/>
+<ellipse cx="306" cy="268" rx="20" ry="15" fill="#FB8950" stroke="none"/>
+<path fill="#221C18" stroke-width="7" d="M192 245 Q224 225 258 242 Q258 311 230 314 Q208 313 192 245Z"/>
+<path fill="#FF827A" stroke="none" d="M213 281 Q229 270 247 286 C241 314 224 315 213 281"/>
+<path fill="#FF9236" stroke-width="8" d="M192 249 Q219 191 260 244 Q236 243 192 256Z"/>
+</g>
+</g></svg>

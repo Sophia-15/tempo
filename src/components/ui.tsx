@@ -46,8 +46,8 @@ export function Chip({ bg, fg = 'var(--ink)', children, className = '', style }:
 
 export function SideChip({ side }: { side: 'w' | 'b' }) {
   return side === 'w'
-    ? <Chip bg="var(--card)" style={{ boxShadow: 'inset 0 0 0 2px rgba(34,28,24,.15)' }}>{t.common.white}</Chip>
-    : <Chip bg="var(--ink)" fg="#fff">{t.common.black}</Chip>;
+    ? <Chip bg="#FFFFFF" fg="#221C18" style={{ boxShadow: 'inset 0 0 0 2px rgba(34,28,24,.15)' }}>{t.common.white}</Chip>
+    : <Chip bg="#2A2521" fg="#FFFFFF">{t.common.black}</Chip>;
 }
 
 export function CharacterAvatar({ src, alt = '', size = 52, className = '', style }: { src: string; alt?: string; size?: number; className?: string; style?: React.CSSProperties }) {
@@ -112,8 +112,8 @@ export function EvalChip({ cp, mate }: { cp?: number; mate?: number | null }) {
   const text = mate ? `${mate > 0 ? '' : '-'}M${Math.abs(mate)}` : `${(cp ?? 0) >= 0 ? '+' : ''}${((cp ?? 0) / 100).toFixed(1)}`;
   const white = mate ? mate > 0 : (cp ?? 0) >= 0;
   return (
-    <span className="mono text-[15px] px-2.5 py-1 rounded-[10px]"
-      style={{ background: white ? 'var(--card)' : 'var(--ink)', color: white ? 'var(--ink)' : '#fff', boxShadow: white ? 'inset 0 0 0 2px rgba(34,28,24,.12)' : undefined }}>
+    <span className="mono text-[15px] px-2.5 py-1 rounded-[6px]"
+      style={{ background: white ? '#FFFFFF' : '#2A2521', color: white ? '#221C18' : '#FFFFFF', boxShadow: white ? 'inset 0 0 0 2px rgba(34,28,24,.12)' : undefined }}>
       {text}
     </span>
   );
@@ -126,20 +126,20 @@ export function PlayerBar({
   clock?: string | null; mine?: boolean; active?: boolean; right?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 min-h-[60px]">
-      {avatar ? <CharacterAvatar src={avatar} alt="" size={52} /> : <UserAvatar initial={initial ?? 'Y'} size={52} />}
+    <div className="player-bar flex items-center gap-3 min-h-[60px]">
+      <span className="pb-av shrink-0 flex">{avatar ? <CharacterAvatar src={avatar} alt="" size={52} /> : <UserAvatar initial={initial ?? 'Y'} size={52} />}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="font-extrabold text-[18px] truncate">{name}</span>
-          {rating !== undefined && <span className="mono text-[16px] text-muted">{rating}</span>}
+          {rating !== undefined && <span className="num text-[16px] text-muted">{rating}</span>}
         </div>
         {sub && <div className="text-[14px] font-semibold text-muted truncate">{sub}</div>}
       </div>
       {right}
       {clock != null && (
-        <div className="mono text-[22px] px-4 py-2 rounded-[14px] min-w-[96px] text-center transition-colors"
+        <div className="pb-clock mono text-[22px] px-4 py-2 rounded-[8px] min-w-[96px] text-center transition-colors"
           style={mine
-            ? { background: 'var(--ink)', color: '#fff', opacity: active ? 1 : 0.75 }
+            ? { background: 'var(--ink)', color: 'var(--on-ink)', opacity: active ? 1 : 0.75 }
             : { background: 'var(--card)', color: 'var(--ink)', border: '2px solid var(--line)', opacity: active ? 1 : 0.75 }}
           aria-label={`${name} clock ${clock}`}>
           {clock}
@@ -166,7 +166,7 @@ export function Modal({ children, onClose, label }: { children: React.ReactNode;
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(34,28,24,.4)' }} role="dialog" aria-modal="true" aria-label={label}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'var(--scrim)' }} role="dialog" aria-modal="true" aria-label={label}
       onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
       <div className="card fade-up w-full max-w-[440px]" style={{ padding: 32 }}>{children}</div>
     </div>

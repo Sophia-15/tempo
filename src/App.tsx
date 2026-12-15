@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import { Modal, PrimaryButton, Tico } from './components/ui';
 import { useStore } from './lib/store';
@@ -12,11 +12,11 @@ import Review from './pages/Review';
 import Puzzles from './pages/Puzzles';
 import PuzzleSolve from './pages/PuzzleSolve';
 import Learn from './pages/Learn';
-import Course from './pages/Course';
 import Openings from './pages/Openings';
 import Scenarios from './pages/Scenarios';
 import Characters from './pages/Characters';
 import Progress from './pages/Progress';
+import Settings from './pages/Settings';
 import Analysis from './pages/Analysis';
 import Endgames from './pages/Endgames';
 
@@ -33,7 +33,7 @@ function Welcome() {
         <form className="w-full flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
           <label className="sr-only" htmlFor="welcome-name">{t.welcome.placeholder}</label>
           <input id="welcome-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t.welcome.placeholder}
-            className="w-full min-h-[56px] px-5 rounded-[18px] bg-card text-[18px] font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
+            className="w-full min-h-[56px] px-5 rounded-[10px] bg-card text-[18px] font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
           <PrimaryButton type="submit" color="coral" disabled={!name.trim()}>{t.welcome.go}</PrimaryButton>
         </form>
       </div>
@@ -82,13 +82,14 @@ export default function App() {
         <Route path="/puzzles" element={<Puzzles />} />
         <Route path="/puzzles/:mode" element={<PuzzleSolve />} />
         <Route path="/learn" element={<Learn />} />
-        <Route path="/learn/course/:courseId" element={<Course />} />
         <Route path="/learn/openings" element={<Openings />} />
         <Route path="/learn/scenarios" element={<Scenarios />} />
         <Route path="/learn/endgames" element={<Endgames />} />
         <Route path="/learn/analysis" element={<Analysis />} />
         <Route path="/characters" element={<Characters />} />
         <Route path="/progress" element={<Progress />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/progress/settings" element={<Navigate to="/settings" replace />} />
         <Route path="*" element={<Home />} />
       </Routes>
       {!named && <Welcome />}

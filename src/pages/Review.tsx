@@ -182,7 +182,7 @@ function GameReview({ gameId }: { gameId: string }) {
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
       <PlayerBar initial={me.initial} name={me.name} rating={me.rating}
-        right={<span className="mono text-[14px] px-3 py-1.5 rounded-[10px] bg-ink text-white">{resultChip}</span>} />
+        right={<span className="num text-[14px] px-3 py-1.5 rounded-[6px] bg-ink text-on-ink">{resultChip}</span>} />
     </>
   );
 
@@ -206,12 +206,12 @@ function GameReview({ gameId }: { gameId: string }) {
         <div className="card flex flex-col gap-5">
           <CoachBubble tint="var(--coral-tint)">{storyLine(game, moves, char.first)}</CoachBubble>
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-[22px] p-4" style={{ background: 'var(--cobalt-tint)' }}>
-              <div className="label" style={{ color: 'var(--cobalt-shadow)' }}>{t.common.you}</div>
+            <div className="rounded-[12px] p-4" style={{ background: 'var(--cobalt-tint)' }}>
+              <div className="label" style={{ color: 'var(--cobalt-text)' }}>{t.common.you}</div>
               <div className="big-num text-[48px]">{accuracy[pc].toFixed(1)}</div>
               <div className="text-[14px] text-muted">{t.review.accuracy}</div>
             </div>
-            <div className="rounded-[22px] p-4 bg-card-soft" style={{ border: '2px solid var(--line)' }}>
+            <div className="rounded-[12px] p-4 bg-card-soft" style={{ border: '2px solid var(--line)' }}>
               <div className="label text-muted">{char.first}</div>
               <div className="big-num text-[48px]">{moves.some((x) => x.color === opp) ? accuracy[opp].toFixed(1) : 'n/a'}</div>
               <div className="text-[14px] text-muted">{t.review.accuracy}</div>
@@ -226,9 +226,9 @@ function GameReview({ gameId }: { gameId: string }) {
                 return (
                   <tr key={k} className="h-[38px]">
                     <th scope="row" className="text-left font-bold">{RATING_META[k].label}</th>
-                    <td className="mono text-right w-10 pr-3" style={{ color: a ? 'var(--ink)' : 'var(--muted)', opacity: a ? 1 : 0.6 }}>{a}</td>
+                    <td className="num text-right w-10 pr-3" style={{ color: a ? 'var(--ink)' : 'var(--muted)', opacity: a ? 1 : 0.6 }}>{a}</td>
                     <td className="w-8"><span style={{ opacity: a || b ? 1 : 0.35 }} className="inline-flex"><RatingIcon rating={k} size={24} /></span></td>
-                    <td className="mono text-right w-10" style={{ color: b ? 'var(--ink)' : 'var(--muted)', opacity: b ? 1 : 0.6 }}>{b}</td>
+                    <td className="num text-right w-10" style={{ color: b ? 'var(--ink)' : 'var(--muted)', opacity: b ? 1 : 0.6 }}>{b}</td>
                   </tr>
                 );
               })}

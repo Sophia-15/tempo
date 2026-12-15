@@ -30,8 +30,8 @@ export default function MoveList({ moves, active, onPick, startsBlack = false, s
     const on = idx === active;
     return (
       <button type="button" data-active={on} disabled={!onPick} onClick={() => onPick?.(idx)}
-        className="justify-self-start inline-flex items-center gap-2 px-2.5 py-1 rounded-full mono text-[17px] leading-tight transition-colors enabled:cursor-pointer enabled:hover:bg-[rgba(34,28,24,.05)] min-w-0"
-        style={on ? { background: 'var(--coral-tint)', color: 'var(--coral-shadow)' } : undefined}>
+        className="justify-self-start inline-flex items-center gap-2 px-2.5 py-1 rounded-[6px] mono text-[17px] leading-tight transition-colors enabled:cursor-pointer enabled:hover:bg-[var(--hover)] min-w-0"
+        style={on ? { background: 'var(--coral-tint)', color: 'var(--coral-text)' } : undefined}>
         {m.rating && <RatingIcon rating={m.rating} size={22} />}
         <span className="truncate">{m.san}</span>
       </button>
@@ -39,7 +39,7 @@ export default function MoveList({ moves, active, onPick, startsBlack = false, s
   };
 
   return (
-    <div ref={ref} className={`rounded-[20px] bg-card-soft p-2 overflow-y-auto ${className}`} style={{ border: '2px solid var(--line)' }}>
+    <div ref={ref} className={`rounded-[12px] bg-card-soft p-2 overflow-y-auto ${className}`} style={{ border: '2px solid var(--line)' }}>
       {rows.length === 0 ? <p className="px-3 py-2 text-[16px] text-muted">{empty}</p> : rows.map((r) => (
         <div key={r.n} className="grid grid-cols-[44px_1fr_1fr] items-center min-h-[40px] px-1.5">
           <span className="mono text-[16px] text-muted">{r.n}.</span>

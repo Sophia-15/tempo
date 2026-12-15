@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { explainMove, explainShort } from '../lib/explainMove';
-import { BookOpen, Plus, Puzzle as PuzzleIcon, Search } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Plus, Puzzle as PuzzleIcon, Search } from 'lucide-react';
 import Board, { type BoardMove } from '../components/Board';
 import { Layout } from './Play';
 import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, SideChip, Tico } from '../components/ui';
@@ -54,7 +54,7 @@ function MoveList({ moves, selected, onPick }: { moves: string[]; selected: numb
     <p className="mono text-[15px] text-ink-2 leading-relaxed min-h-[48px] flex flex-wrap gap-x-1">
       {moves.map((m, i) => (
         <button key={i} type="button" onClick={() => onPick(i)}
-          className={`rounded-[8px] px-1 hover:bg-sun-tint ${selected === i ? 'bg-sun-tint text-ink font-bold' : ''}`}>
+          className={`rounded-[6px] px-1 hover:bg-sun-tint ${selected === i ? 'bg-sun-tint text-ink font-bold' : ''}`}>
           {i % 2 === 0 ? `${i / 2 + 1}.` : ''}{m}
         </button>
       ))}
@@ -64,6 +64,26 @@ function MoveList({ moves, selected, onPick }: { moves: string[]; selected: numb
 
 const numbered = (moves: string[], from = 0) => moves.map((m, i) => ((from + i) % 2 === 0 ? `${(from + i) / 2 + 1}.${m}` : m)).join(' ');
 
+/** Three rows of four on wide screens: few enough boards to keep the page light. */
+const PER_PAGE = 12;
+
+function Pager({ page, pages, onGo }: { page: number; pages: number; onGo: (p: number) => void }) {
+  return (
+    <nav aria-label={t.openings.pages} className="flex items-center justify-center gap-2 flex-wrap">
+      <button type="button" className="btn2 !min-h-[48px] !px-3" disabled={page === 0} onClick={() => onGo(page - 1)} aria-label={t.openings.prevPage}>
+        <ChevronLeft size={20} aria-hidden />
+      </button>
+      {Array.from({ length: pages }, (_, i) => (
+        <button key={i} type="button" className={`pill num !min-w-[48px] !px-3 ${i === page ? 'on' : ''}`} aria-current={i === page ? 'page' : undefined}
+          aria-label={t.openings.pageN(i + 1)} onClick={() => onGo(i)}>{i + 1}</button>
+      ))}
+      <button type="button" className="btn2 !min-h-[48px] !px-3" disabled={page === pages - 1} onClick={() => onGo(page + 1)} aria-label={t.openings.nextPage}>
+        <ChevronRight size={20} aria-hidden />
+      </button>
+    </nav>
+  );
+}
+
 export default function Openings() {
   const { reps } = useRepertoires();
   const srs = useStore((s) => s.srs);
@@ -71,6 +91,9 @@ export default function Openings() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState(0);
+  // A new search or filter starts again from the first page.
+  useEffect(() => setPage(0), [filter, query]);
 
   if (!reps) return <div className="card flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.openings.loading}</p></div>;
   const open = reps.find((r) => r.id === params.get('o'));
@@ -81,6 +104,10 @@ export default function Openings() {
   // Repertoires you have started come first
   const started = (r: Repertoire) => r.lines.some((l) => srs[l.id]);
   shown.sort((a, b) => Number(started(b)) - Number(started(a)));
+  const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
+  const current = Math.min(page, pages - 1);
+  const visible = shown.slice(current * PER_PAGE, (current + 1) * PER_PAGE);
+  const go = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (
     <div className="flex flex-col gap-6">
@@ -89,7 +116,7 @@ export default function Openings() {
           <h1 className="h1">{t.openings.title}</h1>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          <label className="flex items-center gap-2 px-4 min-h-[48px] rounded-[16px] bg-card" style={{ border: '2px solid var(--line)' }}>
+          <label className="flex items-center gap-2 px-4 min-h-[48px] rounded-[10px] bg-card" style={{ border: '2px solid var(--line)' }}>
             <Search size={18} aria-hidden className="text-muted" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.openings.search} aria-label={t.openings.search}
               className="bg-transparent outline-none text-[16px] font-semibold w-[160px]" />
@@ -99,8 +126,9 @@ export default function Openings() {
         </div>
       </div>
       <div className="grid grid-cols-1 min-[600px]:grid-cols-2 min-[1100px]:grid-cols-4 gap-4">
-        {shown.map((r) => <RepCard key={r.id} rep={r} onOpen={() => setParams({ o: r.id })} />)}
+        {visible.map((r) => <RepCard key={r.id} rep={r} onOpen={() => setParams({ o: r.id })} />)}
       </div>
+      {pages > 1 && <Pager page={current} pages={pages} onGo={go} />}
       {adding && <AddOpening onClose={() => setAdding(false)} />}
     </div>
   );
@@ -112,14 +140,14 @@ function RepCard({ rep, onOpen }: { rep: Repertoire; onOpen: () => void }) {
   const p = progressOf(rep, tier, srs);
   return (
     <button type="button" onClick={onOpen} className="tint-card !p-4 flex flex-col gap-3 text-left cursor-pointer hover:-translate-y-0.5 transition-transform" style={{ background: rep.tint }}>
-      <Board fen={fenAfter(rep.key)} orientation={rep.side === 'w' ? 'white' : 'black'} label={t.a11y.keyPosition(rep.name)} />
+      <Board fen={fenAfter(rep.key)} orientation={rep.side === 'w' ? 'white' : 'black'} label={t.a11y.keyPosition(rep.name)} still />
       <div className="flex items-start justify-between gap-2">
         <span className="h2 !text-[22px]">{rep.name}</span>
         <SideChip side={rep.side} />
       </div>
       <div className="flex items-center gap-3">
         <ProgressBar value={p.seen / p.total} color="var(--ink)" className="flex-1" />
-        <span className="text-[15px] font-extrabold mono">{p.seen}/{p.total}</span>
+        <span className="text-[15px] font-extrabold num">{p.seen}/{p.total}</span>
       </div>
     </button>
   );
@@ -145,7 +173,7 @@ function AddOpening({ onClose }: { onClose: () => void }) {
     });
     onClose();
   };
-  const input = 'w-full px-4 rounded-[16px] bg-card text-[17px] font-semibold outline-none focus:border-ink';
+  const input = 'w-full px-4 rounded-[10px] bg-card text-[17px] font-semibold outline-none focus:border-ink';
   return (
     <Modal label={t.openings.addTitle} onClose={onClose}>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -156,7 +184,7 @@ function AddOpening({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-2"><Pill on={side === 'w'} onClick={() => setSide('w')}>{t.openings.filters.w}</Pill><Pill on={side === 'b'} onClick={() => setSide('b')}>{t.openings.filters.b}</Pill></div></div>
         <label className="flex flex-col gap-1.5"><span className="label text-muted">{t.openings.addMoves}</span>
           <textarea value={moves} onChange={(e) => { setMoves(e.target.value); setErr(false); }} rows={4} placeholder="e4 e5 Nf3 Nc6 Bb5" className={`${input} py-3 mono`} style={{ border: '2px solid var(--line)' }} /></label>
-        {err && <p style={{ color: 'var(--bad)' }}>{t.openings.addError}</p>}
+        {err && <p style={{ color: 'var(--bad-text)' }}>{t.openings.addError}</p>}
         <PrimaryButton type="submit" color="sun">{t.openings.addSave}</PrimaryButton>
       </form>
     </Modal>
@@ -195,7 +223,7 @@ function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
                 <div role="radiogroup" aria-label={t.openings.tier} className="grid grid-cols-2 gap-2">
                   {(['essentials', 'full'] as Tier[]).map((k) => (
                     <Pill key={k} on={tier === k} onClick={() => setTier(k)} role="radio" aria-checked={tier === k}>
-                      {t.openings.tiers[k]} · <span className="mono">{tierLines(rep, k).length}</span>
+                      {t.openings.tiers[k]} · <span className="num">{tierLines(rep, k).length}</span>
                     </Pill>
                   ))}
                 </div>
@@ -221,7 +249,7 @@ function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
                 const st = lineStatus(srs[l.id]);
                 const on = sel === l.id;
                 return (
-                  <div key={l.id} className="rounded-[14px]" style={{ background: on ? 'var(--card-soft)' : undefined, boxShadow: on ? 'inset 0 0 0 2px var(--ink)' : undefined }}>
+                  <div key={l.id} className="rounded-[8px]" style={{ background: on ? 'var(--card-soft)' : undefined, boxShadow: on ? 'inset 0 0 0 2px var(--ink)' : undefined }}>
                     <button type="button" role="radio" aria-checked={on} onClick={() => setSel(on ? null : l.id)} className="w-full flex items-center gap-3 min-h-[50px] px-3 text-left cursor-pointer">
                       <span className="w-3 h-3 rounded-full shrink-0" style={{ background: STATUS_COLOR[st] }} title={t.openings.status[st]} aria-label={t.openings.status[st]} role="img" />
                       <span className="flex-1 text-[16px] font-bold leading-snug">{l.name}</span>
@@ -247,7 +275,7 @@ function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
 function ModeTile({ icon, color, title, sub, onClick, to, disabled }: { icon: React.ReactNode; color: string; title: string; sub: string; onClick?: () => void; to?: string; disabled?: boolean }) {
   const inner = (
     <>
-      <span className="w-10 h-10 rounded-[12px] grid place-items-center text-white shrink-0" style={{ background: disabled ? 'var(--line)' : color }}>{icon}</span>
+      <span className="w-10 h-10 rounded-[8px] grid place-items-center text-white shrink-0" style={{ background: disabled ? 'var(--line)' : color }}>{icon}</span>
       <span className="flex flex-col min-w-0">
         <span className="text-[17px] font-extrabold">{title}</span>
         <span className="text-[13px] font-bold text-ink-2 leading-tight">{sub}</span>
@@ -378,7 +406,7 @@ function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; on
           <h2 className="h2 !text-[24px]">{line.name}</h2>
           <CoachBubble tint={tint}>{msg}</CoachBubble>
           {why && whyPly !== null && (
-            <div key={whyPly} className="fade-up rounded-[20px] p-4 flex flex-col gap-1" style={{ background: 'var(--sun-tint)' }}>
+            <div key={whyPly} className="fade-up rounded-[12px] p-4 flex flex-col gap-1" style={{ background: 'var(--sun-tint)' }}>
               <span className="label text-muted">{t.openings.whyTitle(moveLabel(moves, whyPly))}</span>
               <p className="text-[16px] leading-snug font-semibold">{why}</p>
             </div>

@@ -1,4 +1,6 @@
-// Stockfish (WebAssembly) in a Web Worker. One search at a time, results cached by FEN.
+// Stockfish (WebAssembly) in Web Workers. Each engine runs one search at a time, results cached by FEN.
+// Two engines: `engine` for analysis (eval bar, ratings, hints, reviews) and `botEngine` for the
+// opponent's moves, so the bot never waits behind an analysis of the player's last move.
 import { Chess } from 'chess.js';
 
 export interface EngineLine {
@@ -58,8 +60,8 @@ class Engine {
     });
   }
 
-  /** Evaluate `fen` to `depth` with `multiPv` lines. Lines are sorted best first. */
-  evaluate(fen: string, depth: number, multiPv = 1): Promise<EvalResult> {
+  /** Evaluate `fen` to `depth` with `multiPv` lines. Lines are sorted best first. `maxMs` caps the search time. */
+  evaluate(fen: string, depth: number, multiPv = 1, maxMs?: number): Promise<EvalResult> {
     const chess = new Chess(fen);
     const legal = chess.moves({ verbose: true });
     const k = Math.max(1, Math.min(multiPv, legal.length));
@@ -103,7 +105,7 @@ class Engine {
         const w = this.worker!;
         w.postMessage(`setoption name MultiPV value ${k}`);
         w.postMessage(`position fen ${fen}`);
-        const cap = TIME_CAP[depth] ?? (depth > 16 ? 4000 : 0);
+        const cap = maxMs ?? TIME_CAP[depth] ?? (depth > 16 ? 4000 : 0);
         w.postMessage(cap ? `go depth ${depth} movetime ${cap}` : `go depth ${depth}`);
       });
       if (this.cache.size > 3000) this.cache.clear();
@@ -115,9 +117,15 @@ class Engine {
   newGame() {
     if (this.worker) this.worker.postMessage('ucinewgame');
   }
+
+  /** Load the engine ahead of its first search. */
+  warm() {
+    this.init().catch(() => { /* reported on first use */ });
+  }
 }
 
 export const engine = new Engine();
+export const botEngine = new Engine();
 
 export function evaluate(fen: string, depth: number, multiPv = 1) {
   return engine.evaluate(fen, depth, multiPv);

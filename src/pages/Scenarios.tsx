@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import PieceArt from '../components/PieceArt';
+import { useWidePage } from '../components/useWidePage';
 import Board, { checkSquare, mateSquare } from '../components/Board';
 import { useScript } from '../components/useScript';
 import { Chip, CoachBubble, PrimaryButton, SecondaryButton, Tico } from '../components/ui';
@@ -10,6 +12,8 @@ import { useStore } from '../lib/store';
 export default function Scenarios() {
   const solved = useStore((s) => s.scenarios);
   const recordScenario = useStore((s) => s.recordScenario);
+  const gridRef = useRef<HTMLDivElement>(null);
+  useWidePage(gridRef);
   const [setId, setSetId] = useState('traps');
   const inSet = SCENARIOS.filter((s) => s.set === setId);
   const [id, setId2] = useState(inSet[0].id);
@@ -40,7 +44,7 @@ export default function Scenarios() {
   return (
     <div className="flex flex-col gap-5">
       <h1 className="h1">{t.scenarios.title}</h1>
-      <div className="grid grid-cols-1 min-[1200px]:grid-cols-[220px_minmax(0,1fr)_340px] gap-5 items-start">
+      <div ref={gridRef} className="grid grid-cols-1 min-[1200px]:grid-cols-[220px_minmax(0,1fr)_340px] gap-5 items-start">
         <nav aria-label={t.a11y.scenarioSets} className="flex min-[1200px]:flex-col gap-2 overflow-x-auto no-scrollbar">
           {SCENARIO_SETS.map((st) => {
             const all = SCENARIOS.filter((s) => s.set === st.id);
@@ -48,21 +52,21 @@ export default function Scenarios() {
             const on = st.id === setId;
             return (
               <button key={st.id} type="button" onClick={() => pick(st.id)} aria-current={on}
-                className="flex items-center gap-3 p-3 rounded-[18px] text-left cursor-pointer shrink-0 transition-colors"
+                className="flex items-center gap-3 p-3 rounded-[10px] text-left cursor-pointer shrink-0 transition-colors"
                 style={{ background: on ? 'var(--card)' : 'transparent', border: on ? '2px solid var(--ink)' : '2px solid transparent' }}>
-                <span className="w-11 h-11 rounded-[12px] flex items-center justify-center shrink-0" style={{ background: st.tint }}>
-                  <img src={`/pieces/${st.icon}.svg`} alt="" className="w-8 h-8" />
+                <span className="w-11 h-11 rounded-[8px] flex items-center justify-center shrink-0" style={{ background: st.tint }}>
+                  <PieceArt code={st.icon} animate={false} className="w-9 h-9" />
                 </span>
                 <span>
                   <span className="block font-extrabold text-[16px] whitespace-nowrap">{t.scenarios.sets[st.id]}</span>
-                  <span className="block mono text-[14px] text-muted">{t.scenarios.solved(n, all.length)}</span>
+                  <span className="block num text-[14px] text-muted">{t.scenarios.solved(n, all.length)}</span>
                 </span>
               </button>
             );
           })}
         </nav>
 
-        <div className="flex flex-col gap-3 w-full max-w-[640px] mx-auto">
+        <div className="flex flex-col gap-3 w-full mx-auto" style={{ maxWidth: 'max(320px, calc(100dvh - 300px))' }}>
           <div className="flex items-center justify-between">
             <span className="font-extrabold text-[18px]">{t.scenarios.youPlay(t.common.side[side as 'w' | 'b'])}</span>
             {run.playerTurn && <Chip bg="var(--card)" style={{ border: '2px solid var(--line)' }}>{t.common.yourMove}</Chip>}
@@ -75,7 +79,7 @@ export default function Scenarios() {
             {inSet.map((s, i) => (
               <button key={s.id} type="button" onClick={() => setId2(s.id)} aria-label={s.title} aria-current={s.id === sc.id}
                 className="w-11 h-11 rounded-full font-extrabold text-[15px] cursor-pointer"
-                style={{ background: s.id === sc.id ? 'var(--ink)' : solved[s.id] ? 'var(--good-tint)' : 'var(--card)', color: s.id === sc.id ? '#fff' : 'var(--ink)', border: '2px solid var(--line)' }}>
+                style={{ background: s.id === sc.id ? 'var(--ink)' : solved[s.id] ? 'var(--good-tint)' : 'var(--card)', color: s.id === sc.id ? 'var(--on-ink)' : 'var(--ink)', border: '2px solid var(--line)' }}>
                 {i + 1}
               </button>
             ))}
@@ -90,7 +94,7 @@ export default function Scenarios() {
             </div>
             <h2 className="h2 !text-[26px]">{sc.title}</h2>
             <p className="text-[16px]">{sc.story}</p>
-            <p className="font-extrabold flex items-center gap-2" style={{ color: 'var(--berry-shadow)' }}>
+            <p className="font-extrabold flex items-center gap-2" style={{ color: 'var(--berry-text)' }}>
               <span className="w-3 h-3 rounded-full" style={{ border: '3px solid currentColor' }} aria-hidden />{sc.goal}
             </p>
           </div>
@@ -103,7 +107,7 @@ export default function Scenarios() {
             </div>
             {run.status === 'done' && finalSan && (
               <div className="flex flex-col gap-3 fade-up">
-                <div className="flex items-center gap-3 rounded-[16px] p-3" style={{ background: 'var(--good-tint)' }}>
+                <div className="flex items-center gap-3 rounded-[10px] p-3" style={{ background: 'var(--good-tint)' }}>
                   <Tico mood="cheer" size={52} />
                   <div>
                     <div className="mono text-[18px]">{moveLabel(finalSan.fenBefore)}{finalSan.san}</div>

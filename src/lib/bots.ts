@@ -1,7 +1,11 @@
 // Character bots: pick from Stockfish's MultiPV list with personality biases and controlled mistakes.
 import { Chess, type Move } from 'chess.js';
 import type { Character } from './types';
-import { evaluate } from './engine';
+import { botEngine } from './engine';
+
+/** The bot answers within this time, whatever its depth: strong enough, and it keeps the game moving. */
+const BOT_MAX_MS = 1500;
+const evaluate = (fen: string, depth: number, multiPv: number) => botEngine.evaluate(fen, depth, multiPv, BOT_MAX_MS);
 import { bookMoves } from './eco';
 import { TRAP_LINES } from '../content/traps';
 

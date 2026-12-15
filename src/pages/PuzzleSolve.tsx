@@ -175,10 +175,11 @@ function useTicker(active: boolean) {
 }
 
 function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; orientation: 'white' | 'black' }) {
-  if (!run.fen) return <div className="aspect-square rounded-[16px] bg-card-soft" />;
+  if (!run.fen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
   const mate = mateSquare(run.fen);
   return <Board fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.status === 'playing'} onMove={run.onMove}
-    arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={mate ? null : checkSquare(run.fen)} label={t.a11y.boards.puzzle} />;
+    arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={mate ? null : checkSquare(run.fen)} label={t.a11y.boards.puzzle}
+    outcome={run.status === 'solved' ? run.side : null} />;
 }
 
 function ResultBox({ solved, usedHint, delta, points, speed, onNext, nextLabel = t.puzzles.nextPuzzle, extra }: {
@@ -192,8 +193,8 @@ function ResultBox({ solved, usedHint, delta, points, speed, onNext, nextLabel =
           <h2 className="h2 !text-[28px]">{solved ? (usedHint ? t.puzzles.withHelp : t.puzzles.solved) : t.puzzles.failed}</h2>
           {solved && !usedHint && speed && <p className="text-[15px] font-extrabold text-ink-2">{t.puzzles.speed[speed]}</p>}
           <div className="flex gap-3 mt-1 flex-wrap">
-            {delta !== null && <span className="mono text-[18px]" style={{ color: delta >= 0 ? 'var(--good)' : 'var(--bad)' }}>{delta >= 0 ? '+' : ''}{delta}</span>}
-            <span className="mono text-[18px]" style={{ color: 'var(--sun-shadow)' }}>{t.puzzles.pointsEarned(points)}</span>
+            {delta !== null && <span className="num text-[18px]" style={{ color: delta >= 0 ? 'var(--good-text)' : 'var(--bad-text)' }}>{delta >= 0 ? '+' : ''}{delta}</span>}
+            <span className="num text-[18px]" style={{ color: 'var(--sun-text)' }}>{t.puzzles.pointsEarned(points)}</span>
           </div>
         </div>
       </div>
@@ -243,8 +244,8 @@ function Single({ all, mode }: { all: Puzzle[]; mode: 'rated' | 'daily' }) {
           <span className="label text-muted">{mode === 'daily' ? t.puzzles.daily : `${t.puzzles.diff[player.settings.difficulty]} · ${puzzle.rating}`}</span>
           {mode === 'rated' && (
             <span className="flex items-baseline gap-2">
-              <span className="mono text-[22px] px-3 py-1 rounded-[12px] bg-card-soft" aria-label={t.a11y.time}
-                style={{ color: run.status === 'playing' && ticking > targetSeconds(puzzle) ? 'var(--bad)' : undefined }}>{fmt(ticking)}</span>
+              <span className="mono text-[22px] px-3 py-1 rounded-[8px] bg-card-soft" aria-label={t.a11y.time}
+                style={{ color: run.status === 'playing' && ticking > targetSeconds(puzzle) ? 'var(--bad-text)' : undefined }}>{fmt(ticking)}</span>
               <span className="text-[13px] font-extrabold text-muted">{t.puzzles.target(fmt(targetSeconds(puzzle)))}</span>
             </span>
           )}
@@ -326,7 +327,7 @@ function Rush({ all }: { all: Puzzle[] }) {
           <div className="grid grid-cols-3 gap-2">
             {(['3', '5', 'survival'] as const).map((c) => <Pill key={c} on={config === c} onClick={() => setConfig(c)} className="!px-2">{t.puzzles.rushTime[c]}</Pill>)}
           </div>
-          <p className="mono text-[16px] text-muted">{t.puzzles.rushBest(player.rushBest?.[config] ?? 0)}</p>
+          <p className="num text-[16px] text-muted">{t.puzzles.rushBest(player.rushBest?.[config] ?? 0)}</p>
           <PrimaryButton color="berry" onClick={start}>{phase === 'over' ? t.common.retry : t.puzzles.rushStart}</PrimaryButton>
         </div>
       } />
@@ -339,7 +340,7 @@ function Rush({ all }: { all: Puzzle[] }) {
         <div className="flex items-center justify-between">
           <span className="big-num text-[56px]" aria-label={`${score} solved`}>{score}</span>
           <div className="flex flex-col items-end gap-2">
-            {config !== 'survival' && <span className="mono text-[24px] px-3 py-1 rounded-[12px] bg-ink text-white" aria-label={t.a11y.timeLeft}>{fmt(left)}</span>}
+            {config !== 'survival' && <span className="mono text-[24px] px-3 py-1 rounded-[8px] bg-ink text-on-ink" aria-label={t.a11y.timeLeft}>{fmt(left)}</span>}
             <div className="flex gap-1" aria-label={`${3 - misses} lives left`}>
               {[0, 1, 2].map((i) => <Heart key={i} size={26} fill={i < 3 - misses ? 'var(--berry)' : 'none'} color={i < 3 - misses ? 'var(--berry)' : 'var(--line)'} aria-hidden />)}
             </div>
@@ -408,14 +409,14 @@ function Custom({ all }: { all: Puzzle[] }) {
           <div>
             <div className="label text-muted mb-3">{t.puzzles.customRange}</div>
             <div className="flex flex-wrap gap-2">
-              {RANGES.map(([lo, hi], i) => <Pill key={i} on={range === i && !onlyWrong} disabled={onlyWrong} onClick={() => setRange(i)}><span className="mono">{lo} to {hi}</span></Pill>)}
+              {RANGES.map(([lo, hi], i) => <Pill key={i} on={range === i && !onlyWrong} disabled={onlyWrong} onClick={() => setRange(i)}><span className="num">{lo} to {hi}</span></Pill>)}
             </div>
           </div>
           <label className="flex items-center gap-3 text-[17px] font-bold cursor-pointer min-h-[48px]">
             <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} className="w-6 h-6 accent-[var(--teal)]" />
             {t.puzzles.onlyWrong}
           </label>
-          {none && <p className="text-[16px]" style={{ color: 'var(--bad)' }}>{t.puzzles.noneFound}</p>}
+          {none && <p className="text-[16px]" style={{ color: 'var(--bad-text)' }}>{t.puzzles.noneFound}</p>}
           <PrimaryButton color="ink" onClick={next}>{t.puzzles.customStart}</PrimaryButton>
         </Card>
       </div>
@@ -481,7 +482,7 @@ function OpeningPuzzles() {
       <div className="card flex flex-col gap-5">
         <div className="flex items-center justify-between gap-2">
           <span className="label text-muted">{rep?.name ?? t.openings.modes.puzzles} · {puzzle.rating}</span>
-          <span className="mono text-[16px]">{count.solved}/{count.tried}</span>
+          <span className="num text-[16px]">{count.solved}/{count.tried}</span>
         </div>
         <CoachBubble tint="var(--teal-tint)">{run.hintLevel === 1 && run.status === 'playing' ? t.puzzles.hintPiece : run.hintLevel === 2 && run.status === 'playing' ? t.puzzles.hintArrow : <Goal p={puzzle} side={run.side} />}</CoachBubble>
         {result ? <ResultBox {...result} delta={null} onNext={next} /> : <PrimaryButton color="sun" onClick={run.hint} disabled={run.status !== 'playing'}>{t.common.hint}</PrimaryButton>}

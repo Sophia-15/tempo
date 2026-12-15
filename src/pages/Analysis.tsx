@@ -90,11 +90,11 @@ export default function Analysis() {
           <div className="flex flex-col gap-2">
             <div className="label text-muted">{t.analysis.engine}</div>
             {ev?.fen === fen && ev.lines.length ? ev.lines.map((l, i) => (
-              <div key={i} className="flex items-center gap-3 rounded-[14px] bg-card-soft px-3 py-2">
+              <div key={i} className="flex items-center gap-3 rounded-[8px] bg-card-soft px-3 py-2">
                 <EvalChip cp={l.cp} mate={l.mate} />
                 <span className="mono text-[15px] truncate">{pvSan(fen, l.pv).join(' ')}</span>
               </div>
-            )) : <div className="h-[44px] rounded-[14px] bg-card-soft" />}
+            )) : <div className="h-[44px] rounded-[8px] bg-card-soft" />}
           </div>
           <MoveList moves={sans.map((s) => ({ san: s }))} active={ply - 1} onPick={(i) => setPly(i + 1)} startsBlack={startFen.split(' ')[1] === 'b'} startNumber={Number(startFen.split(' ')[5])} className="h-[180px]" />
           <div className="grid grid-cols-3 gap-2">
@@ -104,9 +104,9 @@ export default function Analysis() {
           </div>
           <label className="flex flex-col gap-1.5">
             <span className="label text-muted">{t.analysis.paste}</span>
-            <textarea value={input} onChange={(e) => { setInput(e.target.value); setErr(false); }} rows={3} className="mono text-[14px] rounded-[16px] p-3 bg-card outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
+            <textarea value={input} onChange={(e) => { setInput(e.target.value); setErr(false); }} rows={3} className="mono text-[14px] rounded-[10px] p-3 bg-card outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
           </label>
-          {err && <p style={{ color: 'var(--bad)' }}>{t.analysis.invalid}</p>}
+          {err && <p style={{ color: 'var(--bad-text)' }}>{t.analysis.invalid}</p>}
           <div className="grid grid-cols-2 gap-2">
             <PrimaryButton color="cobalt" small onClick={load}>{t.analysis.load}</PrimaryButton>
             <SecondaryButton onClick={() => { setStartFen(new Chess().fen()); setSans([]); setPly(0); }}>{t.analysis.start}</SecondaryButton>

@@ -6,6 +6,14 @@
     <title>Tempo</title>
     <link rel="icon" type="image/svg+xml" href="/tico/tico-icon.svg" />
     <meta name="theme-color" content="#F6F0E6" />
+    <script>
+      // Set the saved theme before the styles load, so a dark theme does not flash light.
+      try {
+        var p = JSON.parse(localStorage.getItem('tempo.prefs') || '{}'), th = p.theme || 'light';
+        if (th === 'system') th = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = th;
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -52,7 +52,7 @@ export default function Course() {
           <h1 className="h2 !text-[28px]">{course.title}</h1>
           <div className="flex items-center gap-3 mt-1.5">
             <ProgressBar value={(finished ? course.pages.length : page) / course.pages.length} className="flex-1 max-w-[320px]" />
-            <span className="mono text-[15px] text-muted">{t.learn.pageOf(Math.min(page + 1, course.pages.length), course.pages.length)}</span>
+            <span className="num text-[15px] text-muted">{t.learn.pageOf(Math.min(page + 1, course.pages.length), course.pages.length)}</span>
           </div>
         </div>
       </div>
@@ -79,7 +79,7 @@ export default function Course() {
               </div>
               <CoachBubble avatar={teacher.avatar} alt={teacher.name} tint={teacher.tint} size={56}>{p.text}</CoachBubble>
               {status
-                ? <p className="font-extrabold text-[17px] rounded-[14px] px-4 py-3 fade-up" style={{ background: run.status === 'wrong' ? 'var(--bad-tint)' : 'var(--good-tint)' }} aria-live="polite">{status}</p>
+                ? <p className="font-extrabold text-[17px] rounded-[8px] px-4 py-3 fade-up" style={{ background: run.status === 'wrong' ? 'var(--bad-tint)' : 'var(--good-tint)' }} aria-live="polite">{status}</p>
                 : hasTask && <p className="text-[15px] text-muted">{t.learn.yourTurn}</p>}
               <PrimaryButton color="cobalt" onClick={next} disabled={!canNext}>{page + 1 < course.pages.length ? t.common.next : t.learn.courseDone.replace('!', '')}</PrimaryButton>
             </>

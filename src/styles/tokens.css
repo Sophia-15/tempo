@@ -1,4 +1,4 @@
-:root {
+:root, [data-theme="light"] {
   /* surfaces */
   --paper: #F6F0E6;      /* page background */
   --card: #FFFFFF;
@@ -17,13 +17,26 @@
   --violet: #7B5CD6; --violet-tint: #EDE3FF;
   --good: #5BAE4C;   --good-tint: #E3F3DC;
   --bad: #D93A3A;    --bad-tint: #FDDCDC;
+  /* accent colours for text on tints and on the page */
+  --coral-text: #A93119; --sun-text: #9A6A08; --cobalt-text: #223E9E; --berry-text: #8E2353;
+  --good-text: #3F8A32; --bad-text: #C42F2F;
+  /* text on an ink-coloured fill, dark overlays, empty progress tracks, soft hovers */
+  --on-ink: #FFFFFF;
+  --scrim: rgba(34, 28, 24, .4);
+  --track: rgba(34, 28, 24, .1);
+  --hover: rgba(34, 28, 24, .06);
+  --line-strong: #DCCDB7;
+  --shadow: rgba(60, 38, 18, .18);
+  /* fixed pastels (characters, rating bubbles): see src/lib/themeColor.ts */
+  --tint-strength: 100%;
+  --accent-lift: 0%;
   /* board */
-  --sq-light: #F1DFC0; --sq-dark: #B98A5E; --board-frame: #8E6440;
+  --sq-light: #F1DFC0; --sq-dark: #B98A5E;
   --sq-last-light: #F7E27A; --sq-last-dark: #DDB948;
   --sq-sel-light: #F5D65A; --sq-sel-dark: #D8AC2E;
   --arrow-best: #5BAE4C; --arrow-hint: #F08A24;
   /* shape */
-  --r-sm: 12px; --r-md: 16px; --r-lg: 24px; --r-xl: 32px;
+  --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
   --font-display: 'Bricolage Grotesque', sans-serif;
   --font-body: 'Figtree', system-ui, sans-serif;
   --font-mono: 'DM Mono', monospace;
@@ -40,4 +53,53 @@
   --rate-mistake: #EE8333;
   --rate-miss: #E8604E;
   --rate-blunder: #D93A3A;
+}
+
+/* ---------- App themes (set on <html data-theme>) ---------- */
+:root, [data-theme="light"] { color-scheme: light; }
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1B1917;
+  --card: #262320;
+  --card-soft: #302C28;
+  --line: #3B3631;
+  --line-strong: #4D4740;
+  --ink: #F3EDE4;
+  --ink-2: #D6CCBF;
+  --muted: #A89C8F;
+  --coral-tint: #4A2820; --sun-tint: #463614; --cobalt-tint: #1F2A50; --berry-tint: #46202F;
+  --teal-tint: #173A37;  --violet-tint: #2E2550; --good-tint: #22381D; --bad-tint: #4A1F1F;
+  --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #9DB4FF; --berry-text: #F08DB8;
+  --good-text: #8DD47D; --bad-text: #FF8A8A;
+  --on-ink: #1B1917;
+  --scrim: rgba(0, 0, 0, .6);
+  --track: rgba(255, 255, 255, .12);
+  --hover: rgba(255, 255, 255, .06);
+  --shadow: rgba(0, 0, 0, .45);
+  --tint-strength: 26%;
+  --accent-lift: 58%;
+}
+
+[data-theme="midnight"] {
+  color-scheme: dark;
+  --paper: #0E1525;
+  --card: #162036;
+  --card-soft: #1C2843;
+  --line: #28365A;
+  --line-strong: #36466E;
+  --ink: #EEF2FB;
+  --ink-2: #C8D1E6;
+  --muted: #93A0BE;
+  --coral-tint: #3D2333; --sun-tint: #3A3320; --cobalt-tint: #1E2E62; --berry-tint: #3B1E3E;
+  --teal-tint: #133A44;  --violet-tint: #2A2558; --good-tint: #1C3A2C; --bad-tint: #43202C;
+  --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #A6BCFF; --berry-text: #F08DB8;
+  --good-text: #8DD47D; --bad-text: #FF8A8A;
+  --on-ink: #0E1525;
+  --scrim: rgba(3, 8, 20, .65);
+  --track: rgba(255, 255, 255, .12);
+  --hover: rgba(255, 255, 255, .06);
+  --shadow: rgba(0, 0, 0, .5);
+  --tint-strength: 26%;
+  --accent-lift: 58%;
 }

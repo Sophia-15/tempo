@@ -3,6 +3,8 @@ import { Chess, type Square, type Move, type PieceSymbol } from 'chess.js';
 import type { Arrow, MoveRating } from '../lib/types';
 import { RATING_META } from '../lib/ratingMeta';
 import { t } from '../content/strings';
+import PieceArt, { type PieceReaction } from './PieceArt';
+import type { Reaction } from '../lib/pieceFace';
 
 export interface BoardMove { from: string; to: string; promotion?: string; san: string; move: Move }
 
@@ -25,13 +27,18 @@ export interface BoardProps {
   /** Extra squares tinted yellow (hints). */
   highlights?: string[];
   shake?: number;
+  /** Game result shown by the pieces: the winners cheer, the losers droop. Leave undefined to react to checkmate on the board by itself. */
+  outcome?: 'w' | 'b' | 'draw' | null;
+  /** Thumbnail boards: pieces keep still (no blinks or reactions), however the settings are. */
+  still?: boolean;
   className?: string;
   label?: string;
 }
 
 const FILES = 'abcdefgh';
 
-interface Placed { id: string; sq: string; color: 'w' | 'b'; type: string }
+/** `col` is the file the piece started on: it keeps its own blink rhythm as it moves. */
+interface Placed { id: string; sq: string; color: 'w' | 'b'; type: string; col: number }
 
 function sqToRC(sq: string, flip: boolean) {
   const f = sq.charCodeAt(0) - 97, r = 8 - Number(sq[1]);
@@ -43,9 +50,9 @@ function rcToSq(c: number, r: number, flip: boolean) {
 }
 const isLight = (sq: string) => ((sq.charCodeAt(0) - 97) + Number(sq[1])) % 2 === 1;
 
-function placementOf(fen: string): Omit<Placed, 'id'>[] {
+function placementOf(fen: string): Omit<Placed, 'id' | 'col'>[] {
   const rows = fen.split(' ')[0].split('/');
-  const out: Omit<Placed, 'id'>[] = [];
+  const out: Omit<Placed, 'id' | 'col'>[] = [];
   rows.forEach((row, ri) => {
     let f = 0;
     for (const ch of row) {
@@ -68,7 +75,7 @@ function track(prev: Placed[], fen: string): Placed[] {
   // 1) same square, same piece
   next.forEach((p, i) => {
     const m = prev.find((q) => !used.has(q.id) && q.sq === p.sq && q.color === p.color && q.type === p.type);
-    if (m) { used.add(m.id); result[i] = { ...p, id: m.id }; }
+    if (m) { used.add(m.id); result[i] = { ...p, id: m.id, col: m.col }; }
   });
   // 2) moved pieces: nearest unused piece of same kind (or a pawn that promoted)
   next.forEach((p, i) => {
@@ -77,26 +84,109 @@ function track(prev: Placed[], fen: string): Placed[] {
     const cands = prev.filter((q) => !used.has(q.id) && q.color === p.color && (q.type === p.type || (q.type === 'p' && (p.sq[1] === '8' || p.sq[1] === '1'))));
     cands.sort((a, b) => dist(a) - dist(b) + (a.type === p.type ? 0 : 0.5) - (b.type === p.type ? 0 : 0.5));
     const m = cands[0];
-    if (m && dist(m) <= 8) { used.add(m.id); result[i] = { ...p, id: m.id }; }
-    else result[i] = { ...p, id: `p${idSeq++}` };
+    if (m && dist(m) <= 8) { used.add(m.id); result[i] = { ...p, id: m.id, col: m.col }; }
+    else result[i] = { ...p, id: `p${idSeq++}`, col: p.sq.charCodeAt(0) - 97 };
   });
-  return result as Placed[];
+  // Keep each piece where it was in the list. If a piece changed places in the list, React would
+  // move its element in the page, and the browser cancels the slide of a moved element: it would jump.
+  const order = new Map(prev.map((q, i) => [q.id, i]));
+  return (result as Placed[]).sort((x, y) => (order.get(x.id) ?? Infinity) - (order.get(y.id) ?? Infinity));
+}
+
+interface Cue { id: string; name: Reaction; delay?: number }
+
+/** Whole-side reactions at the end of a game, rippling out from the king's file. */
+function endCues(pieces: Placed[], winner: 'w' | 'b'): Cue[] {
+  const king = (c: 'w' | 'b') => pieces.find((p) => p.type === 'k' && p.color === c);
+  return pieces.map((p) => {
+    const k = king(p.color);
+    const away = k ? Math.max(Math.abs(p.sq.charCodeAt(0) - k.sq.charCodeAt(0)), Math.abs(Number(p.sq[1]) - Number(k.sq[1]))) : 0;
+    return { id: p.id, name: p.color === winner ? 'win' : 'lose', delay: 200 + away * 70 };
+  });
+}
+
+/**
+ * What the pieces do after one move: the capturer pounces, its neighbours on the losing side
+ * flinch, a checked king startles, and checkmate ends in cheers and droops.
+ * Jumps through a game (several pieces changing at once) stay quiet.
+ */
+function moveCues(prev: Placed[], next: Placed[], fen: string, endOnMate: boolean): Cue[] {
+  const before = new Map(prev.map((p) => [p.id, p]));
+  const moved = next.filter((p) => { const q = before.get(p.id); return q && q.sq !== p.sq; });
+  const born = next.filter((p) => !before.has(p.id)).length;
+  const lost = prev.length - next.length;
+  if (moved.length + born === 0 || moved.length + born > 2 || lost > 1 || lost < 0) return [];
+  const mover = moved.find((p) => p.type === 'k') ?? moved[0];
+  const cues: Cue[] = [];
+  if (lost === 1 && mover) {
+    cues.push({ id: mover.id, name: 'capture' });
+    const near = (sq: string) => Math.max(Math.abs(sq.charCodeAt(0) - mover.sq.charCodeAt(0)), Math.abs(Number(sq[1]) - Number(mover.sq[1]))) <= 1;
+    next.filter((p) => p.color !== mover.color && near(p.sq)).forEach((p) => cues.push({ id: p.id, name: 'fright', delay: 120 }));
+  }
+  let c: Chess | null = null;
+  try { c = new Chess(fen); } catch { /* invalid position: no check cues */ }
+  if (c?.inCheck()) {
+    const king = next.find((p) => p.type === 'k' && p.color === c!.turn());
+    if (c.isCheckmate() && endOnMate) return [...cues, ...endCues(next, c.turn() === 'w' ? 'b' : 'w')];
+    if (king) cues.push({ id: king.id, name: 'check', delay: 150 });
+  }
+  return cues;
 }
 
 export default function Board({
   fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate,
-  interactive = false, movable, onMove, highlights = [], shake = 0, className = '', label = t.a11y.board,
+  interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, className = '', label = t.a11y.board,
 }: BoardProps) {
   const flip = orientation === 'black';
   const chess = useMemo(() => { try { return new Chess(fen); } catch { return null; } }, [fen]);
   const turn = (fen.split(' ')[1] ?? 'w') as 'w' | 'b';
   const canMoveColor = (c: 'w' | 'b') => interactive && (movable === 'both' ? true : (movable ?? turn) === c) && c === turn;
 
-  const [pieces, setPieces] = useState<Placed[]>(() => track([], fen));
-  useEffect(() => setPieces((prev) => track(prev, fen)), [fen]);
+  // Pieces follow the position in the same render as the new FEN (not in an effect afterwards),
+  // so a move starts sliding on the first frame, without an extra render of the board first.
+  const [placed, setPlaced] = useState<{ fen: string; prev: Placed[]; pieces: Placed[] }>(() => ({ fen, prev: [], pieces: track([], fen) }));
+  let pieces = placed.pieces;
+  if (placed.fen !== fen) {
+    pieces = track(placed.pieces, fen);
+    setPlaced({ fen, prev: placed.pieces, pieces });
+  }
+  const piecesRef = useRef(pieces);
+  piecesRef.current = pieces;
+
+  const [reacts, setReacts] = useState<Record<string, PieceReaction>>({});
+  const cueN = useRef(0);
+  const cue = (cues: Cue[]) => {
+    if (!cues.length) return;
+    setReacts((r) => {
+      const next = { ...r };
+      for (const c of cues) next[c.id] = { name: c.name, n: ++cueN.current, delay: c.delay };
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!placed.prev.length) return;
+    // After the slide has started: reactions are a nice extra and can wait a frame.
+    const id = requestAnimationFrame(() => cue(moveCues(placed.prev, placed.pieces, placed.fen, outcome === undefined)));
+    return () => cancelAnimationFrame(id);
+    // Only a new position should trigger reactions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placed]);
+
+  useEffect(() => {
+    if (outcome === 'w' || outcome === 'b') cue(endCues(piecesRef.current, outcome));
+  }, [outcome]);
 
   const [sel, setSel] = useState<string | null>(selected ?? null);
   useEffect(() => setSel(selected ?? null), [selected, fen]);
+
+  // The picked-up piece perks up.
+  useEffect(() => {
+    if (!sel || !interactive) return;
+    const p = piecesRef.current.find((x) => x.sq === sel);
+    if (p) cue([{ id: p.id, name: 'select' }]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sel]);
 
   const [promo, setPromo] = useState<{ from: string; to: string; color: 'w' | 'b' } | null>(null);
   useEffect(() => setPromo(null), [fen]);
@@ -300,7 +390,7 @@ export default function Board({
             : { transform: `translate(${c * 100}%, ${r * 100}%)` };
           return (
             <div key={p.id} className={`piece ${dragging || snapId === p.id ? 'dragging' : ''}`} style={style}>
-              <img src={`/pieces/${p.color}${p.type.toUpperCase()}.svg`} alt={t.a11y.pieceAlt(p.color, p.type as PieceSymbol)} draggable={false} />
+              <PieceArt code={`${p.color}${p.type.toUpperCase()}`} column={p.col} reaction={reacts[p.id]} animate={still ? false : undefined} alt={t.a11y.pieceAlt(p.color, p.type as PieceSymbol)} />
             </div>
           );
         })}
@@ -347,7 +437,7 @@ export default function Board({
             <div className="promo-box" role="dialog" aria-label={t.a11y.choosePiece}>
               {['q', 'r', 'b', 'n'].map((p) => (
                 <button key={p} type="button" onClick={() => choosePromotion(p)} aria-label={t.a11y.promoteTo(p as PieceSymbol)} autoFocus={p === 'q'}>
-                  <img src={`/pieces/${promo.color}${p.toUpperCase()}.svg`} alt="" />
+                  <PieceArt code={`${promo.color}${p.toUpperCase()}`} animate={false} />
                 </button>
               ))}
             </div>

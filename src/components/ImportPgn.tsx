@@ -1,3 +1,4 @@
+import PieceArt from './PieceArt';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Upload } from 'lucide-react';
@@ -64,7 +65,7 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
           <span className="label text-muted">{t.review.paste}</span>
           <textarea value={text} onChange={(e) => { setText(e.target.value); setSide(null); }} rows={6} autoFocus
             placeholder={'[White "you"]\n[Black "friend"]\n\n1. e4 e5 2. Nf3 ...'}
-            className="mono text-[14px] rounded-[16px] p-3 bg-card outline-none focus:border-ink resize-y"
+            className="mono text-[14px] rounded-[10px] p-3 bg-card outline-none focus:border-ink resize-y"
             style={{ border: '2px solid var(--line)' }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); readFile(e.dataTransfer.files[0]); }} />
@@ -72,7 +73,7 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
         <input ref={fileRef} type="file" accept=".pgn,text/plain,application/x-chess-pgn" hidden onChange={(e) => readFile(e.target.files?.[0])} />
         <SecondaryButton onClick={() => fileRef.current?.click()}><Upload size={18} aria-hidden /> {t.review.upload}</SecondaryButton>
 
-        {text.trim() && !parsed.ok.length && <p className="font-bold" style={{ color: 'var(--bad)' }}>{t.review.importBad}</p>}
+        {text.trim() && !parsed.ok.length && <p className="font-bold" style={{ color: 'var(--bad-text)' }}>{t.review.importBad}</p>}
 
         {single && (
           <div className="flex flex-col gap-2">
@@ -81,7 +82,7 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
               {(['w', 'b'] as const).map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={chosen === c} onClick={() => setSide(c)}
                   className={`pill !justify-start !h-auto !py-2.5 ${chosen === c ? 'on' : ''}`}>
-                  <img src={`/pieces/${c}K.svg`} alt="" className="w-7 h-7 shrink-0" />
+                  <PieceArt code={`${c}K`} animate={false} className="w-8 h-8 shrink-0" />
                   <span className="truncate">{c === 'w' ? single.white : single.black}{(c === 'w' ? single.whiteElo : single.blackElo) ? ` (${c === 'w' ? single.whiteElo : single.blackElo})` : ''}</span>
                 </button>
               ))}
@@ -95,7 +96,7 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
             <label className="flex flex-col gap-1.5">
               <span className="label text-muted">{t.review.yourName}</span>
               <input value={username} onChange={(e) => setUsername(e.target.value)}
-                className="min-h-[48px] px-4 rounded-[14px] bg-card font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
+                className="min-h-[48px] px-4 rounded-[8px] bg-card font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
             </label>
             {unmatched > 0 && <p className="text-[14px] text-muted">{unmatched} of {parsed.ok.length} without that name will be shown from White's side.</p>}
           </div>

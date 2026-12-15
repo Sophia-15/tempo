@@ -18,6 +18,7 @@ export const strings = {
     home: 'Home', play: 'Play', puzzles: 'Puzzles', learn: 'Learn', progress: 'Progress',
     playCharacter: 'Play a character', characters: 'Characters', review: 'Game review',
     lessons: 'Lessons', openings: 'Openings', scenarios: 'Scenarios',
+    overview: 'Overview', settings: 'Settings',
     menu: 'Open menu', close: 'Close menu',
   },
   common: {
@@ -39,8 +40,8 @@ export const strings = {
   },
   home: {
     greeting: (part: 'morning' | 'afternoon' | 'evening', name: string) => `Good ${part}, ${name}`,
-    streak: (n: number) => (n > 0 ? `Day ${n} in a row. A game, a puzzle, or a lesson?` : 'A game, a puzzle, or a lesson?'),
-    reminder: 'Tick-tock! One game, three puzzles or a lesson keeps your streak going today.',
+    streak: (n: number) => (n > 0 ? `Day ${n} in a row. A game, a puzzle, or some training?` : 'A game, a puzzle, or some training?'),
+    reminder: 'Tick-tock! One game or three puzzles keeps your streak going today.',
     playLabel: 'Play',
     playWhy: (c: { first: string; rating: number }, you: number) =>
       c.rating > you ? `A good next step: ${c.rating - you} points above you.` : `The strongest of the bunch. Can you take a game off ${c.first}?`,
@@ -235,6 +236,7 @@ export const strings = {
     sub: (n: number) => `${n} repertoires, every line ordered by how often real players go down it.`,
     filters: { all: 'All', w: 'White', b: 'Black' },
     search: 'Search openings',
+    pages: 'Pages', prevPage: 'Previous page', nextPage: 'Next page', pageN: (n: number) => `Page ${n}`,
     loading: 'Loading the repertoires…',
     add: 'Add opening', addTitle: 'Add an opening', addName: 'Name', addSide: 'You play', addMoves: 'Moves (SAN, from move 1)', addSave: 'Save opening', addError: 'Those moves are not legal from the start position.',
     all: '← All openings', back: (name: string) => `← ${name}`, tier: 'Tier',
@@ -385,6 +387,24 @@ export const strings = {
     boards: { analysis: 'Analysis board', lesson: 'Lesson board', training: 'Training board', puzzle: 'Puzzle board', daily: 'Daily puzzle', dailyPos: 'Daily puzzle position', rush: 'Rush board', scenario: 'Scenario board', preview: 'Board preview' },
   },
   language: { en: 'English', pt: 'Português' },
+  /** Where each language is spoken, under its name in the picker. */
+  languageRegion: { en: 'United States', pt: 'Brasil' },
+  settings: {
+    title: 'Settings',
+    profile: 'Profile',
+    languageSub: 'The app reloads in the language you pick.',
+    pieces: 'Pieces',
+    faces: 'Faces', facesSub: 'Little faces on every piece.',
+    animations: 'Animations', animationsSub: 'Pieces blink and react to moves, captures, checks and wins.',
+    tryIt: 'Tap a piece to see it react.',
+    reactions: { select: 'Pick up', capture: 'Capture', fright: 'Fright', check: 'Check', win: 'Win', lose: 'Loss' },
+    board: 'Board',
+    boards: { wood: 'Wood', green: 'Green', ocean: 'Ocean', slate: 'Slate', lilac: 'Lilac', coral: 'Coral' },
+    theme: 'App theme',
+    themes: { system: 'System', light: 'Light', dark: 'Dark', midnight: 'Midnight' },
+    systemSub: 'Follows your device',
+    sound: 'Sound',
+  },
   empty: { title: 'Nothing here yet', games: 'Play a game and it shows up here.' },
 };
 
