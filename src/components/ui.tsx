@@ -85,15 +85,17 @@ export function RatingIcon({ rating, size = 24 }: { rating: MoveRating; size?: n
 
 /** Speech bubble next to an avatar. */
 export function CoachBubble({
-  avatar = OTTO.avatar, alt = t.a11y.otto, tint = 'var(--coral-tint)', size = 52, header, children, className = '',
+  avatar = OTTO.avatar, avatarNode, alt = t.a11y.otto, tint = 'var(--coral-tint)', size = 52, header, children, className = '',
 }: {
   avatar?: string; alt?: string; tint?: string; size?: number; className?: string;
+  /** Drawn in place of the avatar image (the animated Otto on puzzles). */
+  avatarNode?: React.ReactNode;
   header?: { rating?: MoveRating; title: React.ReactNode; chip?: React.ReactNode };
   children?: React.ReactNode;
 }) {
   return (
     <div className={`flex items-start gap-3 ${className}`}>
-      <CharacterAvatar src={avatar} alt={alt} size={size} />
+      {avatarNode ?? <CharacterAvatar src={avatar} alt={alt} size={size} />}
       <div className="bubble flex-1 min-w-0" style={{ background: tint }}>
         {header && (
           <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">

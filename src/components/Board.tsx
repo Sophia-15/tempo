@@ -5,6 +5,7 @@ import { RATING_META } from '../lib/ratingMeta';
 import { t } from '../content/strings';
 import PieceArt, { type PieceReaction } from './PieceArt';
 import type { Reaction } from '../lib/pieceFace';
+import { LANDING_MS, mountLanding, reducedMotion, type LandingCue } from '../lib/reactions';
 
 export interface BoardMove { from: string; to: string; promotion?: string; san: string; move: Move }
 
@@ -31,6 +32,10 @@ export interface BoardProps {
   outcome?: 'w' | 'b' | 'draw' | null;
   /** Thumbnail boards: pieces keep still (no blinks or reactions), however the settings are. */
   still?: boolean;
+  /** Puzzle reaction: a ring and sparks on the square a move landed on (bump `n` to replay). */
+  landing?: LandingCue | null;
+  /** Called when the landing reaction starts (once the piece has arrived), to sync sound and Otto. */
+  onLanding?: (cue: LandingCue) => void;
   className?: string;
   label?: string;
 }
@@ -135,7 +140,7 @@ function moveCues(prev: Placed[], next: Placed[], fen: string, endOnMate: boolea
 
 export default function Board({
   fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate,
-  interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, className = '', label = t.a11y.board,
+  interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, className = '', label = t.a11y.board,
 }: BoardProps) {
   const flip = orientation === 'black';
   const chess = useMemo(() => { try { return new Chess(fen); } catch { return null; } }, [fen]);
@@ -205,6 +210,26 @@ export default function Board({
     const id = window.setTimeout(() => setShakeOn(false), 400);
     return () => window.clearTimeout(id);
   }, [shake]);
+
+  // The landing reaction starts when the piece arrives: at once if it was dropped by hand, after
+  // the slide otherwise. The piece cheers or droops too, unless the whole side is about to
+  // (a solved puzzle sets `outcome`, which makes every winning piece cheer).
+  const [landed, setLanded] = useState<LandingCue | null>(null);
+  const onLandingRef = useRef(onLanding);
+  onLandingRef.current = onLanding;
+  useEffect(() => {
+    if (!landing) return;
+    const dropped = !!snapId && piecesRef.current.find((x) => x.id === snapId)?.sq === landing.square;
+    const id = window.setTimeout(() => {
+      setLanded(landing);
+      onLandingRef.current?.(landing);
+      const p = piecesRef.current.find((x) => x.sq === landing.square);
+      if (p && !(landing.correct && landing.final) && !still) cue([{ id: p.id, name: landing.correct ? 'win' : 'lose' }]);
+    }, dropped ? 0 : 300);
+    return () => window.clearTimeout(id);
+    // Replays when the cue's counter changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing?.n]);
 
   const legalFrom = (sq: string): Move[] => {
     if (!chess) return [];
@@ -444,9 +469,45 @@ export default function Board({
           </div>
         )}
       </div>
+      {landed && <LandingFx key={landed.n} cue={landed} flip={flip} onDone={() => setLanded(null)} />}
       <span className="sr-only" aria-live="polite">{describe()}</span>
     </div>
   );
+}
+
+/** The ring and sparks over one square, drawn frame by frame outside the board's clipped edge. */
+function LandingFx({ cue, flip, onDone }: { cue: LandingCue; flip: boolean; onDone: () => void }) {
+  const { c, r } = sqToRC(cue.square, flip);
+  return (
+    <div className="landing-fx" style={{ left: `${c * 12.5}%`, top: `${r * 12.5}%` }} aria-hidden>
+      <SquareFx correct={cue.correct} onDone={onDone} />
+    </div>
+  );
+}
+
+/** The landing effect itself; fills its parent (a square-sized box). Plays once on mount. */
+export function SquareFx({ correct, onDone }: { correct: boolean; onDone?: () => void }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const svg = ref.current;
+    if (!svg) return;
+    const draw = mountLanding(svg, correct);
+    const reduce = reducedMotion();
+    let raf = 0, start = 0;
+    const frame = (now: number) => {
+      if (!start) start = now;
+      const h = now - start;
+      draw(h, reduce);
+      if (h <= LANDING_MS) raf = requestAnimationFrame(frame);
+      else done.current?.();
+    };
+    draw(0, reduce);
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [correct]);
+  return <svg ref={ref} viewBox="0 0 56 56" style={{ display: 'block', width: '100%', height: '100%', overflow: 'visible' }} />;
 }
 
 /** Square of the king of the side to move if in check. */

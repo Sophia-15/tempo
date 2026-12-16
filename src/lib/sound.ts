@@ -2,6 +2,9 @@
 // Piece moves use a recorded muted wooden move (public/sounds/move.mp3), varied in pitch and
 // layered for captures and castling. Until it loads, a synthesized knock stands in: a short
 // band-passed noise burst over a quick low "body" tone. Feedback sounds are woodblock taps.
+// Puzzle reactions use the cue from the user's Tempo-Reactions kit (lib/reactions.ts), which the
+// user asked for by name: a wood contact with a short interval on top.
+import { reactionCue, type CueKind } from './reactions';
 
 interface KnockOptions {
   /** Centre of the click's band, in Hz: higher sounds brighter and smaller. */
@@ -22,6 +25,8 @@ class SoundManager {
   private noise: AudioBuffer | null = null;
   private sample: AudioBuffer | null = null;
   public enabled = true;
+  private cues = new Map<CueKind, AudioBuffer>();
+  private cueData = new Map<CueKind, Float32Array>();
 
   constructor() {
     // Decode the move sample up front (an offline context needs no user gesture),
@@ -194,6 +199,39 @@ class SoundManager {
   playSuccess() {
     this.woodTap(988, 0, 0.38);
     this.woodTap(1319, 0.1, 0.42);
+  }
+
+  /**
+   * Work out the reaction sounds ahead of time, a little at a time, so the first one does not
+   * cost a frame when the move lands (each is ~30k samples of sines).
+   */
+  warmReactions() {
+    const kinds: CueKind[] = ['correct', 'win', 'incorrect'];
+    const next = () => {
+      const k = kinds.shift();
+      if (!k) return;
+      if (!this.cueData.has(k)) this.cueData.set(k, reactionCue(k));
+      window.setTimeout(next, 30);
+    };
+    window.setTimeout(next, 200);
+  }
+
+  /** The kit's landing sound for a puzzle move. */
+  playReaction(kind: CueKind) {
+    const ctx = this.getContext();
+    if (!ctx || !this.out) return;
+    let buf = this.cues.get(kind);
+    if (!buf) {
+      let data = this.cueData.get(kind);
+      if (!data) { data = reactionCue(kind); this.cueData.set(kind, data); }
+      buf = ctx.createBuffer(1, data.length, 44100);
+      buf.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
+      this.cues.set(kind, buf);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.out);
+    src.start();
   }
 
   playGameEnd() {

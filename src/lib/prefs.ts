@@ -4,6 +4,9 @@
 import { create } from 'zustand';
 
 export type AppTheme = 'system' | 'light' | 'dark' | 'midnight';
+/** Puzzle reactions (ring on the square, sound, Otto): after every move, only the last one (solved or wrong), or never. */
+export type PuzzleFx = 'every' | 'last' | 'off';
+export const PUZZLE_FX: PuzzleFx[] = ['every', 'last', 'off'];
 export type BoardThemeId = 'wood' | 'green' | 'ocean' | 'slate' | 'lilac' | 'coral';
 
 export interface BoardTheme {
@@ -31,10 +34,11 @@ export interface Prefs {
   faces: boolean;
   /** Blinks and reactions (select, capture, check, win...). */
   animate: boolean;
+  puzzleFx: PuzzleFx;
 }
 
 const KEY = 'tempo.prefs';
-const DEFAULTS: Prefs = { theme: 'light', board: 'wood', faces: true, animate: true };
+const DEFAULTS: Prefs = { theme: 'light', board: 'wood', faces: true, animate: true, puzzleFx: 'every' };
 
 function load(): Prefs {
   try {
@@ -42,6 +46,7 @@ function load(): Prefs {
     const p = { ...DEFAULTS, ...raw };
     if (!['system', 'light', 'dark', 'midnight'].includes(p.theme)) p.theme = DEFAULTS.theme;
     if (!BOARD_THEMES.some((b) => b.id === p.board)) p.board = DEFAULTS.board;
+    if (!PUZZLE_FX.includes(p.puzzleFx)) p.puzzleFx = DEFAULTS.puzzleFx;
     return p;
   } catch { return DEFAULTS; }
 }
@@ -77,8 +82,8 @@ export const usePrefs = create<PrefsState>((set, get) => ({
   ...load(),
   set: (patch) => {
     set(patch);
-    const { theme, board, faces, animate } = get();
-    const p = { theme, board, faces, animate };
+    const { theme, board, faces, animate, puzzleFx } = get();
+    const p: Prefs = { theme, board, faces, animate, puzzleFx };
     try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ }
     apply(p);
   },

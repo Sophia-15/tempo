@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import { Card } from '../components/ui';
 import Flag from '../components/Flag';
 import PieceArt, { type PieceReaction } from '../components/PieceArt';
+import OttoCoach from '../components/OttoCoach';
+import { SquareFx } from '../components/Board';
 import { t } from '../content/strings';
 import { lang, setLang, type Lang } from '../lib/i18n';
 import { useStore } from '../lib/store';
-import { BOARD_THEMES, usePrefs, type AppTheme, type BoardTheme } from '../lib/prefs';
+import { BOARD_THEMES, PUZZLE_FX, usePrefs, type AppTheme, type BoardTheme } from '../lib/prefs';
+import type { LandingCue } from '../lib/reactions';
 import { REACTIONS } from '../lib/pieceFace';
+import { sound } from '../lib/sound';
 
 export default function Settings() {
   const player = useStore((s) => s.player);
@@ -51,6 +55,21 @@ export default function Settings() {
           <PiecePreview board={BOARD_THEMES.find((b) => b.id === prefs.board) ?? BOARD_THEMES[0]} />
           <ToggleRow label={t.settings.faces} sub={t.settings.facesSub} on={prefs.faces} onChange={(v) => prefs.set({ faces: v })} />
           <ToggleRow label={t.settings.animations} sub={t.settings.animationsSub} on={prefs.animate} onChange={(v) => prefs.set({ animate: v })} />
+        </Card>
+
+        <Card className="flex flex-col gap-4">
+          <div>
+            <h2 className="h2 !text-[22px]">{t.settings.puzzleFx}</h2>
+            <p className="text-[15px] text-muted mt-1">{t.settings.puzzleFxSub}</p>
+          </div>
+          <PuzzleFxPreview board={BOARD_THEMES.find((b) => b.id === prefs.board) ?? BOARD_THEMES[0]} off={prefs.puzzleFx === 'off'} />
+          <div role="radiogroup" aria-label={t.settings.puzzleFx} className="grid grid-cols-3 gap-2.5 min-[520px]:gap-3 max-w-[560px]">
+            {PUZZLE_FX.map((m) => (
+              <Choice key={m} on={prefs.puzzleFx === m} onClick={() => prefs.set({ puzzleFx: m })}>
+                <span className="font-extrabold text-[15px] leading-tight">{t.settings.puzzleFxModes[m]}</span>
+              </Choice>
+            ))}
+          </div>
         </Card>
 
         <Card className="flex flex-col gap-4">
@@ -126,6 +145,34 @@ function PiecePreview({ board }: { board: BoardTheme }) {
         ))}
       </div>
       <p className="text-[14px] text-muted font-bold">{t.settings.tryIt}</p>
+    </div>
+  );
+}
+
+/** Otto and one square. Each tap plays the next reaction: right move, solving move, wrong move. */
+function PuzzleFxPreview({ board, off }: { board: BoardTheme; off: boolean }) {
+  const [cue, setCue] = useState<LandingCue | null>(null);
+  const [piece, setPiece] = useState<PieceReaction | null>(null);
+  const play = () => {
+    if (off) return;
+    const n = (cue?.n ?? 0) + 1;
+    const step = (n - 1) % 3;
+    const next: LandingCue = { square: 'a1', correct: step < 2, final: step === 1, n };
+    setCue(next);
+    setPiece({ name: next.correct ? 'win' : 'lose', n });
+    sound.playReaction(!next.correct ? 'incorrect' : next.final ? 'win' : 'correct');
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" onClick={play} disabled={off} aria-label={t.settings.puzzleFxTry}
+        className="flex items-center gap-5 p-0 border-0 bg-transparent cursor-pointer disabled:cursor-default self-start" style={{ opacity: off ? 0.45 : 1 }}>
+        <OttoCoach cue={cue} size={84} alt={t.a11y.otto} />
+        <span className="relative block w-[84px] h-[84px] rounded-[4px]" style={{ background: board.dark }}>
+          <PieceArt code="wQ" reaction={piece} />
+          {cue && <span key={cue.n} className="absolute inset-0 pointer-events-none"><SquareFx correct={cue.correct} /></span>}
+        </span>
+      </button>
+      {!off && <p className="text-[14px] text-muted font-bold">{t.settings.puzzleFxTry}</p>}
     </div>
   );
 }

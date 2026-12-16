@@ -141,7 +141,9 @@
 .progress > span { display: block; height: 100%; border-radius: 999px; transition: width 300ms ease; }
 
 /* ---------- Board ---------- */
-.board-wrap { container-type: inline-size; width: 100%; }
+.board-wrap { container-type: inline-size; width: 100%; position: relative; }
+/* Puzzle reaction on the landing square. Outside .board, so its ring is not cut off by the board's edge. */
+.landing-fx { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 6; }
 .board {
   position: relative; width: 100%; aspect-ratio: 1; display: grid;
   grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
@@ -189,8 +191,9 @@
 
 @keyframes rate-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop { 0% { opacity: 0; transform: scale(.5); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-1.6cqw); } 40% { transform: translateX(1.6cqw); } 60% { transform: translateX(-1cqw); } 80% { transform: translateX(1cqw); } }
-.shake { animation: shake 380ms ease; }
+/* Wrong move: a small nudge, not a rattle (the user found the first one too strong). */
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.5cqw); } 50% { transform: translateX(0.45cqw); } 75% { transform: translateX(-0.2cqw); } }
+.shake { animation: shake 260ms ease-out; }
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .fade-up { animation: fade-up 250ms ease both; }
 

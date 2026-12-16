@@ -14,12 +14,20 @@ import { puzzlePoints, tierPosition } from '../lib/points';
 import { dayKey } from '../lib/streak';
 import { playMoveSound, sound } from '../lib/sound';
 import type { Arrow, Puzzle, PuzzleAttempt } from '../lib/types';
+import { usePrefs } from '../lib/prefs';
+import type { LandingCue } from '../lib/reactions';
+import OttoCoach from '../components/OttoCoach';
 
 type Mode = 'rated' | 'daily' | 'rush' | 'custom' | 'opening';
-interface RunResult { solved: boolean; usedHint: boolean; seconds: number; correctMoves: number }
+/** `solved` is a clean solve (it earns points); `missed` means a wrong move came first, then the solution. */
+interface RunResult { solved: boolean; usedHint: boolean; seconds: number; correctMoves: number; missed?: boolean }
 
-/** Plays one puzzle: the opponent's first move, then the player's moves with automatic replies. */
-function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void) {
+/**
+ * Plays one puzzle: the opponent's first move, then the player's moves with automatic replies.
+ * With `retry`, a wrong move does not end it: the player tries again and can still finish,
+ * but the attempt counts as missed (no points). Rush passes false: a mistake costs a life.
+ */
+function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retry = true) {
   const [fen, setFen] = useState('');
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [k, setK] = useState(1);
@@ -28,12 +36,33 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void) {
   const [shake, setShake] = useState(0);
   const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const [arrows, setArrows] = useState<Arrow[]>([]);
+  /** Reaction to a move (Settings > Puzzle reactions): asked for when the move is made... */
+  const [landing, setLanding] = useState<LandingCue | null>(null);
+  /** ...and started by the board once the piece has landed, which is when Otto and the sound go. */
+  const [landed, setLanded] = useState<LandingCue | null>(null);
+  const fx = usePrefs((s) => s.puzzleFx);
+  useEffect(() => { if (fx !== 'off') sound.warmReactions(); }, [fx]);
+  const onLanding = useCallback((cue: LandingCue) => {
+    setLanded(cue);
+    sound.playReaction(!cue.correct ? 'incorrect' : cue.final ? 'win' : 'correct');
+  }, []);
+  const react = (cue: Omit<LandingCue, 'n'>) => setLanding((l) => ({ ...cue, n: (l?.n ?? 0) + 1 }));
   const started = useRef(0);
   const finished = useRef(false);
+  const missed = useRef(false);
+  /** A wrong move is on the board and about to slide back: no moves until it has. */
+  const [undoing, setUndoing] = useState(false);
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
   useEffect(() => {
     if (!puzzle) return;
     finished.current = false;
+    missed.current = false;
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+    setUndoing(false);
     setFen(puzzle.fen);
     setLastMove(null);
     setK(1);
@@ -41,6 +70,8 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void) {
     setHintLevel(0);
     setFeedback(null);
     setArrows([]);
+    setLanding(null);
+    setLanded(null);
     const id = window.setTimeout(() => {
       const c = new Chess(puzzle.fen);
       const u = puzzle.moves[0];
@@ -54,16 +85,27 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void) {
     return () => window.clearTimeout(id);
   }, [puzzle]);
 
-  const end = useCallback((solved: boolean, correct: number) => {
+  /** `reacted`: the move got a reaction, which brings its own sound and animation. */
+  const end = useCallback((solved: boolean, correct: number, reacted: boolean) => {
     if (finished.current) return;
     finished.current = true;
     setStatus(solved ? 'solved' : 'failed');
-    if (solved) sound.playSuccess(); else sound.playError();
-    onFinish({ solved, usedHint: hintLevel > 0, seconds: Math.round((performance.now() - started.current) / 1000), correctMoves: correct });
+    const r: RunResult = {
+      solved: solved && !missed.current, missed: solved && missed.current,
+      usedHint: hintLevel > 0, seconds: Math.round((performance.now() - started.current) / 1000), correctMoves: correct,
+    };
+    if (!reacted) {
+      if (solved) sound.playSuccess(); else sound.playError();
+      onFinish(r);
+      return;
+    }
+    // Saving the attempt updates the whole app and opens the result box: do it once the
+    // reaction has played, so that work does not land in the middle of the animation.
+    window.setTimeout(() => onFinish(r), 900);
   }, [onFinish, hintLevel]);
 
   const onMove = (bm: BoardMove) => {
-    if (!puzzle || status !== 'playing') return;
+    if (!puzzle || status !== 'playing' || undoing) return;
     const expected = puzzle.moves[k];
     const uci = `${bm.from}${bm.to}${bm.promotion ?? ''}`;
     const c = new Chess(fen);
@@ -71,38 +113,64 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void) {
     const isLast = k === puzzle.moves.length - 1;
     const ok = uci === expected || (isLast && c.isCheckmate());
     if (!ok) {
-      setShake((s) => s + 1);
       setFeedback('bad');
+      // A wrong move reacts in both "every move" and "last move only": it is the moment to notice.
+      if (fx !== 'off') react({ square: bm.to, correct: false, final: false });
+      if (retry) {
+        // The piece goes to the square, gets its reaction there, then slides back to where it was.
+        // The player looks again; the attempt no longer earns points.
+        missed.current = true;
+        const before = fen, beforeMove = lastMove;
+        if (fx === 'off') playMoveSound(m);
+        setFen(c.fen());
+        setLastMove({ from: m.from, to: m.to });
+        setUndoing(true);
+        later(() => { setShake((s) => s + 1); if (fx === 'off') sound.playError(); }, 300);
+        later(() => {
+          setFen(before);
+          setLastMove(beforeMove);
+          sound.playMove();
+        }, 900);
+        later(() => setUndoing(false), 1240);
+        return;
+      }
+      setShake((s) => s + 1);
       setArrows([{ from: expected.slice(0, 2), to: expected.slice(2, 4), color: 'var(--arrow-best)' }]);
-      end(false, (k - 1) / 2);
+      end(false, (k - 1) / 2, fx !== 'off');
       return;
     }
-    playMoveSound(m);
+    const reacts = fx === 'every' || (fx === 'last' && isLast);
+    // The reaction's sound has its own wood contact for the landing; no second knock.
+    if (!reacts) playMoveSound(m);
     setFen(c.fen());
     setLastMove({ from: m.from, to: m.to });
     setArrows([]);
     setFeedback('good');
-    if (isLast) { end(true, (k + 1) / 2); return; }
+    if (reacts) react({ square: m.to, correct: true, final: isLast });
+    if (isLast) { end(true, (k + 1) / 2, reacts); return; }
     const reply = puzzle.moves[k + 1];
     setK(k + 2);
+    // With a reaction on the square, the reply waits for it to play out (the kit's 625 ms).
     window.setTimeout(() => {
       const r = c.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] });
       playMoveSound(r);
       setFen(c.fen());
       setLastMove({ from: r.from, to: r.to });
-    }, 350);
+    }, fx === 'every' ? 650 : 350);
   };
 
   const hint = () => {
     if (!puzzle || status !== 'playing') return;
     const u = puzzle.moves[k];
+    setFeedback(null);
     if (hintLevel === 0) setHintLevel(1);
     else { setHintLevel(2); setArrows([{ from: u.slice(0, 2), to: u.slice(2, 4), color: 'var(--arrow-hint)' }]); }
   };
   const highlights = puzzle && status === 'playing' && hintLevel >= 1 ? [puzzle.moves[k].slice(0, 2)] : [];
 
   const side = fen ? (new Chess(puzzle?.fen ?? fen).turn() === 'w' ? 'b' : 'w') : 'w';
-  return { fen, lastMove, status, onMove, hint, hintLevel, shake, feedback, arrows, highlights, side: side as 'w' | 'b' };
+  const canMove = status === 'playing' && !undoing;
+  return { fen, lastMove, status, canMove, onMove, hint, hintLevel, shake, feedback, arrows, highlights, landing, landed, onLanding, side: side as 'w' | 'b' };
 }
 
 export default function PuzzleSolve() {
@@ -177,24 +245,40 @@ function useTicker(active: boolean) {
 function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; orientation: 'white' | 'black' }) {
   if (!run.fen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
   const mate = mateSquare(run.fen);
-  return <Board fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.status === 'playing'} onMove={run.onMove}
+  return <Board fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.canMove} onMove={run.onMove}
     arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={mate ? null : checkSquare(run.fen)} label={t.a11y.boards.puzzle}
-    outcome={run.status === 'solved' ? run.side : null} />;
+    outcome={run.status === 'solved' ? run.side : null} landing={run.landing} onLanding={run.onLanding} />;
 }
 
-function ResultBox({ solved, usedHint, delta, points, speed, onNext, nextLabel = t.puzzles.nextPuzzle, extra }: {
-  solved: boolean; usedHint: boolean; delta: number | null; points: number; speed?: Speed; onNext?: () => void; nextLabel?: string; extra?: ReactNode;
+/** What Otto says while the puzzle is on (null: the goal). */
+function coachLine(run: ReturnType<typeof useRunner>): string | null {
+  if (run.status !== 'playing') return null;
+  if (run.feedback === 'good') return t.puzzles.correct;
+  if (run.feedback === 'bad') return t.puzzles.tryAgain;
+  if (run.hintLevel === 1) return t.puzzles.hintPiece;
+  if (run.hintLevel === 2) return t.puzzles.hintArrow;
+  return null;
+}
+
+/** Otto in the puzzle coach bubble: reacts along with the square when reactions are on. */
+function Coach({ run, tint, children }: { run: ReturnType<typeof useRunner>; tint: string; children: ReactNode }) {
+  const fx = usePrefs((s) => s.puzzleFx);
+  return <CoachBubble tint={tint} avatarNode={fx === 'off' ? undefined : <OttoCoach cue={run.landed} size={56} alt={t.a11y.otto} />}>{children}</CoachBubble>;
+}
+
+function ResultBox({ solved, missed, usedHint, delta, points, speed, onNext, nextLabel = t.puzzles.nextPuzzle, extra }: {
+  solved: boolean; missed?: boolean; usedHint: boolean; delta: number | null; points: number; speed?: Speed; onNext?: () => void; nextLabel?: string; extra?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4 fade-up">
       <div className="flex items-center gap-4">
         <Tico mood={solved ? 'cheer' : 'oops'} size={84} />
         <div>
-          <h2 className="h2 !text-[28px]">{solved ? (usedHint ? t.puzzles.withHelp : t.puzzles.solved) : t.puzzles.failed}</h2>
+          <h2 className="h2 !text-[28px]">{missed ? t.puzzles.solvedMissed : solved ? (usedHint ? t.puzzles.withHelp : t.puzzles.solved) : t.puzzles.failed}</h2>
           {solved && !usedHint && speed && <p className="text-[15px] font-extrabold text-ink-2">{t.puzzles.speed[speed]}</p>}
           <div className="flex gap-3 mt-1 flex-wrap">
             {delta !== null && <span className="num text-[18px]" style={{ color: delta >= 0 ? 'var(--good-text)' : 'var(--bad-text)' }}>{delta >= 0 ? '+' : ''}{delta}</span>}
-            <span className="num text-[18px]" style={{ color: 'var(--sun-text)' }}>{t.puzzles.pointsEarned(points)}</span>
+            <span className="num text-[18px]" style={{ color: missed ? 'var(--muted)' : 'var(--sun-text)' }}>{missed ? t.puzzles.noPoints : t.puzzles.pointsEarned(points)}</span>
           </div>
         </div>
       </div>
@@ -214,14 +298,14 @@ function Single({ all, mode }: { all: Puzzle[]; mode: 'rated' | 'daily' }) {
   const pick = useCallback(() => mode === 'daily' ? daily : pickPuzzle(all, targetRating(player.puzzle.value, player.settings.difficulty), seen),
     [mode, daily, all, player.puzzle.value, player.settings.difficulty, seen]);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(() => pick());
-  const [result, setResult] = useState<{ solved: boolean; usedHint: boolean; delta: number | null; points: number; speed?: Speed } | null>(null);
+  const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; delta: number | null; points: number; speed?: Speed } | null>(null);
   const dailyDone = mode === 'daily' && attempts.some((a) => a.mode === 'daily' && a.puzzleId === daily.id);
 
   const onFinish = useCallback(async (r: RunResult) => {
     if (!puzzle) return;
     seen.add(puzzle.id);
     const res = await record(mode, puzzle, r);
-    setResult({ solved: r.solved, usedHint: r.usedHint, delta: mode === 'rated' ? res.ratingDelta : null, points: res.points,
+    setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, delta: mode === 'rated' ? res.ratingDelta : null, points: res.points,
       speed: mode === 'rated' ? speedOf(puzzle, r.seconds) : undefined });
   }, [puzzle, record, mode, seen]);
   const run = useRunner(dailyDone && !result ? null : puzzle, onFinish);
@@ -250,9 +334,9 @@ function Single({ all, mode }: { all: Puzzle[]; mode: 'rated' | 'daily' }) {
             </span>
           )}
         </div>
-        <CoachBubble tint="var(--sun-tint)">
-          {run.status === 'playing' && run.feedback === 'good' ? t.puzzles.correct : run.hintLevel === 1 && run.status === 'playing' ? t.puzzles.hintPiece : run.hintLevel === 2 && run.status === 'playing' ? t.puzzles.hintArrow : <Goal p={puzzle} side={run.side} />}
-        </CoachBubble>
+        <Coach run={run} tint="var(--sun-tint)">
+          {coachLine(run) ?? <Goal p={puzzle} side={run.side} />}
+        </Coach>
         {result ? (
           <ResultBox {...result} onNext={mode === 'daily' ? () => navigate('/puzzles') : () => { setResult(null); setPuzzle(pick()); }}
             nextLabel={mode === 'daily' ? t.puzzles.title : t.puzzles.nextPuzzle} />
@@ -302,7 +386,7 @@ function Rush({ all }: { all: Puzzle[] }) {
     setScore(s); setMisses(mi);
     window.setTimeout(() => { if (mi >= 3) over(s); else next(s); }, r.solved ? 500 : 1300);
   }, [puzzle, record, score, misses, next, over]);
-  const run = useRunner(phase === 'run' ? puzzle : null, onFinish);
+  const run = useRunner(phase === 'run' ? puzzle : null, onFinish, false);
 
   useEffect(() => {
     if (phase !== 'run' || config === 'survival') return;
@@ -346,7 +430,7 @@ function Rush({ all }: { all: Puzzle[] }) {
             </div>
           </div>
         </div>
-        {puzzle && <CoachBubble tint="var(--berry-tint)"><Goal p={puzzle} side={run.side} /></CoachBubble>}
+        {puzzle && <Coach run={run} tint="var(--berry-tint)"><Goal p={puzzle} side={run.side} /></Coach>}
         <SecondaryButton onClick={() => over(score)}>{t.common.close}</SecondaryButton>
       </div>
     } />
@@ -364,7 +448,7 @@ function Custom({ all }: { all: Puzzle[] }) {
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [phase, setPhase] = useState<'setup' | 'run'>('setup');
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
-  const [result, setResult] = useState<{ solved: boolean; usedHint: boolean; points: number } | null>(null);
+  const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; points: number } | null>(null);
   const [none, setNone] = useState(false);
   const seen = useRef(new Set<string>());
 
@@ -389,7 +473,7 @@ function Custom({ all }: { all: Puzzle[] }) {
   const onFinish = useCallback(async (r: RunResult) => {
     if (!puzzle) return;
     const res = await record('custom', puzzle, r);
-    setResult({ solved: r.solved, usedHint: r.usedHint, points: res.points });
+    setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, points: res.points });
   }, [puzzle, record]);
   const run = useRunner(phase === 'run' ? puzzle : null, onFinish);
 
@@ -430,7 +514,7 @@ function Custom({ all }: { all: Puzzle[] }) {
           <span className="label text-muted">{t.puzzles.custom}{puzzle ? ` · ${puzzle.rating}` : ''}</span>
           <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
         </div>
-        {puzzle && <CoachBubble tint="var(--teal-tint)">{run.hintLevel === 1 && run.status === 'playing' ? t.puzzles.hintPiece : run.hintLevel === 2 && run.status === 'playing' ? t.puzzles.hintArrow : <Goal p={puzzle} side={run.side} />}</CoachBubble>}
+        {puzzle && <Coach run={run} tint="var(--teal-tint)">{coachLine(run) ?? <Goal p={puzzle} side={run.side} />}</Coach>}
         {result ? <ResultBox {...result} delta={null} onNext={next} /> : <PrimaryButton color="sun" onClick={run.hint} disabled={run.status !== 'playing'}>{t.common.hint}</PrimaryButton>}
       </div>
     } />
@@ -447,7 +531,7 @@ function OpeningPuzzles() {
   const [rep, setRep] = useState<Repertoire | null>(null);
   const [pool, setPool] = useState<Puzzle[] | null>(null);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
-  const [result, setResult] = useState<{ solved: boolean; usedHint: boolean; points: number } | null>(null);
+  const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; points: number } | null>(null);
   const [count, setCount] = useState({ solved: 0, tried: 0 });
   const seen = useRef(new Set<string>());
 
@@ -472,7 +556,7 @@ function OpeningPuzzles() {
     if (!puzzle) return;
     const res = await record('opening', puzzle, r);
     setCount((c) => ({ solved: c.solved + (r.solved ? 1 : 0), tried: c.tried + 1 }));
-    setResult({ solved: r.solved, usedHint: r.usedHint, points: res.points });
+    setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, points: res.points });
   }, [puzzle, record]);
   const run = useRunner(puzzle, onFinish);
 
@@ -484,7 +568,7 @@ function OpeningPuzzles() {
           <span className="label text-muted">{rep?.name ?? t.openings.modes.puzzles} · {puzzle.rating}</span>
           <span className="num text-[16px]">{count.solved}/{count.tried}</span>
         </div>
-        <CoachBubble tint="var(--teal-tint)">{run.hintLevel === 1 && run.status === 'playing' ? t.puzzles.hintPiece : run.hintLevel === 2 && run.status === 'playing' ? t.puzzles.hintArrow : <Goal p={puzzle} side={run.side} />}</CoachBubble>
+        <Coach run={run} tint="var(--teal-tint)">{coachLine(run) ?? <Goal p={puzzle} side={run.side} />}</Coach>
         {result ? <ResultBox {...result} delta={null} onNext={next} /> : <PrimaryButton color="sun" onClick={run.hint} disabled={run.status !== 'playing'}>{t.common.hint}</PrimaryButton>}
         <SecondaryButton onClick={() => navigate(`/learn/openings?o=${repId}`)}>{rep ? t.openings.back(rep.name) : t.openings.all}</SecondaryButton>
       </div>
