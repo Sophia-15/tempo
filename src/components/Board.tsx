@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move, type PieceSymbol } from 'chess.js';
 import type { Arrow, MoveRating } from '../lib/types';
 import { RATING_META } from '../lib/ratingMeta';
@@ -143,7 +143,41 @@ function moveCues(prev: Placed[], next: Placed[], fen: string, endOnMate: boolea
   return cues;
 }
 
-export default function Board({
+/** Same value for the board's purposes: lists and small objects by content, callbacks always (see Board). */
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a === 'function' && typeof b === 'function') return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    const bb = b as unknown[];
+    return a.length === bb.length && a.every((x, i) => Object.is(x, bb[i]) || (typeof x === 'object' && same(x, bb[i])));
+  }
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+const sameProps = (a: BoardProps, b: BoardProps) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof BoardProps>;
+  for (const k of keys) if (!same(a[k], b[k])) return false;
+  return true;
+};
+
+const BoardView = memo(BoardImpl, sameProps);
+
+/**
+ * The board only redraws when what it shows changes. Pages re-render often (Play's clock ticks ten
+ * times a second) and pass fresh arrays and callbacks each time; the callbacks reach the board
+ * through refs, so they always run the page's latest version.
+ */
+export default function Board(props: BoardProps) {
+  const latest = useRef(props);
+  latest.current = props;
+  const onMove = useCallback((m: BoardMove) => latest.current.onMove?.(m), []);
+  const onLanding = useCallback((c: LandingCue) => latest.current.onLanding?.(c), []);
+  return <BoardView {...props} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />;
+}
+
+function BoardImpl({
   fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate,
   interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, className = '', label = t.a11y.board,
 }: BoardProps) {
@@ -205,7 +239,10 @@ export default function Board({
   useEffect(() => setPromo(null), [fen]);
 
   const boardRef = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{ id: string; from: string; x: number; y: number; moved: boolean; wasSel: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; from: string; moved: boolean; wasSel: boolean } | null>(null);
+  /** Where the dragged piece is, written straight to its element: a drag does not redraw the board. */
+  const dragAt = useRef({ x: 0, y: 0, w: 0, h: 0, el: null as HTMLElement | null });
+  const dragTransform = () => { const d = dragAt.current; return `translate(${d.x - d.w / 16}px, ${d.y - d.h / 16}px) scale(1.08)`; };
   const [hoverSq, setHoverSq] = useState<string | null>(null);
   /** Piece just dropped by hand: it lands where it was let go, without sliding back from the cursor. */
   const [snapId, setSnapId] = useState<string | null>(null);
@@ -294,7 +331,9 @@ export default function Board({
       const placed = pieces.find((x) => x.sq === sq);
       if (placed) {
         const r = boardRef.current!.getBoundingClientRect();
-        setDrag({ id: placed.id, from: sq, x: e.clientX - r.left, y: e.clientY - r.top, moved: false, wasSel });
+        const el = boardRef.current!.querySelector<HTMLElement>(`[data-piece="${placed.id}"]`);
+        dragAt.current = { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, el };
+        setDrag({ id: placed.id, from: sq, moved: false, wasSel });
         (e.target as Element).setPointerCapture?.(e.pointerId);
       }
     } else setSel(null);
@@ -310,10 +349,16 @@ export default function Board({
     }
     const r = boardRef.current!.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    // A few pixels of wobble on a click is not a drag.
-    const moved = drag.moved || Math.hypot(x - drag.x, y - drag.y) > 4;
-    setDrag({ ...drag, x, y, moved });
-    if (moved) setHoverSq(squareFromPoint(e.clientX, e.clientY));
+    const d = dragAt.current;
+    if (!drag.moved) {
+      // A few pixels of wobble on a click is not a drag.
+      if (Math.hypot(x - d.x, y - d.y) <= 4) return;
+      setDrag({ ...drag, moved: true });
+    }
+    d.x = x; d.y = y;
+    if (d.el) d.el.style.transform = dragTransform();
+    const sq = squareFromPoint(e.clientX, e.clientY);
+    if (sq !== hoverSq) setHoverSq(sq);
   };
   const onPointerUp = (e: React.PointerEvent) => {
     if (!drag) return;
@@ -418,12 +463,9 @@ export default function Board({
         {pieces.map((p) => {
           const { c, r } = sqToRC(p.sq, flip);
           const dragging = drag?.id === p.id && drag.moved;
-          const rect = boardRef.current?.getBoundingClientRect();
-          const style: React.CSSProperties = dragging && rect
-            ? { transform: `translate(${drag!.x - rect.width / 16}px, ${drag!.y - rect.height / 16}px) scale(1.08)` }
-            : { transform: `translate(${c * 100}%, ${r * 100}%)` };
+          const style: React.CSSProperties = { transform: dragging ? dragTransform() : `translate(${c * 100}%, ${r * 100}%)` };
           return (
-            <div key={p.id} className={`piece ${dragging || snapId === p.id ? 'dragging' : ''}`} style={style}>
+            <div key={p.id} data-piece={p.id} className={`piece ${dragging || snapId === p.id ? 'dragging' : ''}`} style={style}>
               <PieceArt code={`${p.color}${p.type.toUpperCase()}`} column={p.col} reaction={reacts[p.id]} animate={still ? false : undefined} alt={t.a11y.pieceAlt(p.color, p.type as PieceSymbol)} />
             </div>
           );

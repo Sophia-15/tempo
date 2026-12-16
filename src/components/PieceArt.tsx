@@ -1,9 +1,22 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { usePrefs } from '../lib/prefs';
+import { usePieceRaster } from '../lib/pieceRaster';
 import { REACTIONS, blinkSchedule, face, pieceSrc, pose, reactionMs, type Reaction } from '../lib/pieceFace';
 
 /** A reaction to play. Bump `n` to replay the same one. */
 export interface PieceReaction { name: Reaction; n: number; delay?: number }
+
+/** Blink frames, built once per piece kind: a blink only swaps in markup it has seen before. */
+const BLINK_STEPS = 8;
+const blinkFrames = new Map<string, string[]>();
+function blinkFrame(code: string, u: number): string {
+  let frames = blinkFrames.get(code);
+  if (!frames) {
+    frames = Array.from({ length: BLINK_STEPS + 1 }, (_, i) => face(code, -1, 0, Math.sin(Math.PI * (i / BLINK_STEPS)) ** 2));
+    blinkFrames.set(code, frames);
+  }
+  return frames[u >= 1 ? 0 : Math.round(u * BLINK_STEPS)];
+}
 
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -31,6 +44,7 @@ function PieceArt({
   const facesRef = useRef(faces);
   facesRef.current = faces;
   const rest = useMemo(() => (faces ? face(code) : ''), [code, faces]);
+  const src = usePieceRaster(pieceSrc(code, faces));
 
   // Idle blinking (bishops keep their eyes closed, as in the original set).
   useEffect(() => {
@@ -44,10 +58,12 @@ function PieceArt({
       timer = window.setTimeout(() => {
         if (!layer.isConnected) return;
         if (!busy.current) {
+          let shown = '';
           const tick = (time: number) => {
             if (busy.current) return;
             const u = Math.min(1, Math.max(0, (time - start) / 176));
-            layer.innerHTML = face(code, -1, 0, u === 1 ? 0 : Math.sin(Math.PI * u) ** 2);
+            const markup = blinkFrame(code, u);
+            if (markup !== shown) { layer.innerHTML = markup; shown = markup; }
             if (u < 1) raf = requestAnimationFrame(tick);
           };
           raf = requestAnimationFrame(tick);
@@ -92,7 +108,7 @@ function PieceArt({
   return (
     <svg ref={rootRef} viewBox="0 0 512 512" className={`piece-art ${className}`}
       role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true}>
-      <image href={pieceSrc(code, faces)} width="512" height="512" />
+      <image href={src} width="512" height="512" />
       <g ref={layerRef} dangerouslySetInnerHTML={{ __html: rest }} />
     </svg>
   );
