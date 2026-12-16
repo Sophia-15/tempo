@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Heart } from 'lucide-react';
-import Board, { checkSquare, mateSquare, type BoardMove } from '../components/Board';
+import Board, { LAND_MS, checkSquare, mateSquare, type BoardMove } from '../components/Board';
 import { Layout } from './Play';
 import { Card, CoachBubble, Pill, PrimaryButton, SecondaryButton, Tico } from '../components/ui';
 import { t } from '../content/strings';
@@ -125,13 +125,14 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
         setFen(c.fen());
         setLastMove({ from: m.from, to: m.to });
         setUndoing(true);
-        later(() => { setShake((s) => s + 1); if (fx === 'off') sound.playError(); }, 300);
+        // Lands, reacts for a moment, slides back, then the board takes moves again.
+        later(() => { setShake((s) => s + 1); if (fx === 'off') sound.playError(); }, LAND_MS);
         later(() => {
           setFen(before);
           setLastMove(beforeMove);
           sound.playMove();
-        }, 900);
-        later(() => setUndoing(false), 1240);
+        }, LAND_MS + 600);
+        later(() => setUndoing(false), LAND_MS + 720);
         return;
       }
       setShake((s) => s + 1);
@@ -150,13 +151,13 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     if (isLast) { end(true, (k + 1) / 2, reacts); return; }
     const reply = puzzle.moves[k + 1];
     setK(k + 2);
-    // With a reaction on the square, the reply waits for it to play out (the kit's 625 ms).
+    // The reply comes ~0.5 s after the move when a reaction plays (as in the reference video).
     window.setTimeout(() => {
       const r = c.move({ from: reply.slice(0, 2), to: reply.slice(2, 4), promotion: reply[4] });
       playMoveSound(r);
       setFen(c.fen());
       setLastMove({ from: r.from, to: r.to });
-    }, fx === 'every' ? 650 : 350);
+    }, fx === 'every' ? 500 : 350);
   };
 
   const hint = () => {

@@ -42,6 +42,11 @@ export interface BoardProps {
 
 const FILES = 'abcdefgh';
 
+/** How long a piece takes to slide to its square (the .piece transition in app.css). */
+export const SLIDE_MS = 90;
+/** When a landing reaction starts after the move: the slide, plus a beat (as in the reference video). */
+export const LAND_MS = 110;
+
 /** `col` is the file the piece started on: it keeps its own blink rhythm as it moves. */
 interface Placed { id: string; sq: string; color: 'w' | 'b'; type: string; col: number }
 
@@ -149,11 +154,14 @@ export default function Board({
 
   // Pieces follow the position in the same render as the new FEN (not in an effect afterwards),
   // so a move starts sliding on the first frame, without an extra render of the board first.
-  const [placed, setPlaced] = useState<{ fen: string; prev: Placed[]; pieces: Placed[] }>(() => ({ fen, prev: [], pieces: track([], fen) }));
+  // `own`: the position changed because the player moved here, so the piece snaps in a little faster.
+  const ownMove = useRef(false);
+  const [placed, setPlaced] = useState<{ fen: string; prev: Placed[]; pieces: Placed[]; own?: boolean }>(() => ({ fen, prev: [], pieces: track([], fen) }));
   let pieces = placed.pieces;
   if (placed.fen !== fen) {
     pieces = track(placed.pieces, fen);
-    setPlaced({ fen, prev: placed.pieces, pieces });
+    setPlaced({ fen, prev: placed.pieces, pieces, own: ownMove.current });
+    ownMove.current = false;
   }
   const piecesRef = useRef(pieces);
   piecesRef.current = pieces;
@@ -225,7 +233,7 @@ export default function Board({
       onLandingRef.current?.(landing);
       const p = piecesRef.current.find((x) => x.sq === landing.square);
       if (p && !(landing.correct && landing.final) && !still) cue([{ id: p.id, name: landing.correct ? 'win' : 'lose' }]);
-    }, dropped ? 0 : 300);
+    }, dropped ? 0 : LAND_MS);
     return () => window.clearTimeout(id);
     // Replays when the cue's counter changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,6 +259,7 @@ export default function Board({
     return true;
   };
   const finish = (m: Move) => {
+    ownMove.current = true;
     setSel(null);
     setPromo(null);
     onMove?.({ from: m.from, to: m.to, promotion: m.promotion, san: m.san, move: m });
@@ -392,7 +401,7 @@ export default function Board({
     <div className={`board-wrap ${className}`}>
       <div
         ref={boardRef}
-        className={`board ${shakeOn ? 'shake' : ''}`}
+        className={`board ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
         role="application"
         aria-label={`${label}. ${interactive ? t.a11y.keys : ''}`}
         tabIndex={interactive ? 0 : -1}

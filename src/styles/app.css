@@ -172,7 +172,10 @@
 .sq .ring { position: absolute; inset: 0.4cqw; border-radius: 50%; border: 1cqw solid rgba(34, 28, 24, .22); pointer-events: none; }
 .sq .check-glow { position: absolute; inset: 0; background: radial-gradient(circle, rgba(217, 58, 58, .95) 0%, rgba(217, 58, 58, .55) 35%, rgba(217, 58, 58, 0) 72%); pointer-events: none; }
 .sq .kbd-focus { position: absolute; inset: 0; box-shadow: inset 0 0 0 0.7cqw var(--cobalt); pointer-events: none; }
-.piece { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 2; transition: transform 340ms cubic-bezier(.3, 0, .2, 1); }
+/* Slide timing matched to the user's reference video (duo.mp4): replies glide in ~90ms, the
+   player's own moves snap in ~60ms (.board.own), both easing out. Keep SLIDE_MS in Board.tsx in step. */
+.piece { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 2; transition: transform 90ms cubic-bezier(.25, .8, .35, 1); }
+.board.own .piece { transition-duration: 60ms; }
 .piece .piece-art { width: 100%; height: 100%; }
 /* Outline and shadow are baked into the SVG files (scripts/build-pieces.mjs): no live filters here. */
 .piece-art { display: block; overflow: visible; transform-origin: 50% 95%; }

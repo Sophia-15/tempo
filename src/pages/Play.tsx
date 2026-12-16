@@ -468,8 +468,8 @@ const WIDE = 1100;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Resolves just after the next frame is painted. */
 const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-/** How long a piece takes to land (the .piece transition in app.css) plus a short settle. */
-const SETTLE_MS = 600;
+/** How long a piece takes to land (SLIDE_MS, the .piece transition) plus a short settle. */
+const SETTLE_MS = 350;
 /** Ratings worth a longer look before the bot replies. */
 const NOTABLE = new Set<MoveRating>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
 
