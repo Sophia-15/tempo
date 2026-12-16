@@ -24,6 +24,7 @@ export const strings = {
   common: {
     you: 'You', newGame: 'New game', next: 'Next', back: 'Back', reset: 'Reset', hint: 'Hint', best: 'Best',
     loading: 'Loading', yourMove: 'Your move', continue: 'Continue', start: 'Start', close: 'Close', retry: 'Try again',
+    crashed: 'This screen hit a snag.', reload: 'Reload',
     white: 'White', black: 'Black', friend: 'friend',
     side: SIDE as Record<'w' | 'b', string>,
     piece: PIECE,

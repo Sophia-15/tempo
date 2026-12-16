@@ -31,6 +31,7 @@ export const strings: Strings = {
   common: {
     you: 'Você', newGame: 'Nova partida', next: 'Próximo', back: 'Voltar', reset: 'Recomeçar', hint: 'Dica', best: 'Melhor',
     loading: 'Carregando', yourMove: 'Sua vez', continue: 'Continuar', start: 'Começar', close: 'Fechar', retry: 'Tentar de novo',
+    crashed: 'Esta tela travou.', reload: 'Recarregar',
     white: 'Brancas', black: 'Pretas', friend: 'xadrezista',
     side: SIDE,
     piece: NAME,

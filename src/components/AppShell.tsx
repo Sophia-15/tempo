@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { House, Play, Puzzle, GraduationCap, ChartNoAxesColumn, Menu, Settings, X } from 'lucide-react';
 import { Logo, UserAvatar } from './ui';
+import ErrorBoundary from './ErrorBoundary';
 import { useStore } from '../lib/store';
 import { t } from '../content/strings';
 
@@ -128,7 +129,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="flex-1 min-w-0">
-        <div className="page">{children}</div>
+        <div className="page"><ErrorBoundary key={pathname}>{children}</ErrorBoundary></div>
       </main>
     </div>
   );
