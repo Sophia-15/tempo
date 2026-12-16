@@ -96,8 +96,10 @@ function Me({ onNavigate }: { onNavigate?: () => void }) {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  useEffect(() => setOpen(false), [pathname]);
-  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  // Braces so neither effect returns a value: newer browsers return a Promise from scrollTo,
+  // and React would try to call it as the cleanup on the next route change.
+  useEffect(() => { setOpen(false); }, [pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   return (
     <div className="min-h-screen flex flex-col min-[900px]:flex-row">
