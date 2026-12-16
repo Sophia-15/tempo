@@ -159,7 +159,8 @@ export default function Play() {
     };
     const playerWon = (result === '1-0') === (pc === 'w') && result !== '1/2-1/2';
     botSays(char, result === '1/2-1/2' ? 'draw' : playerWon ? 'playerWins' : 'botWins');
-    sound.playGameEnd();
+    // A mate already sounded with the mating move.
+    if (reason !== 'mate') sound.playGameEnd();
     setEnd({ result, reason });
     setShowEnd(true);
     if (finalSans.length === 0 && reason === 'resign') return; // nothing to save
