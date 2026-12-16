@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import { Modal, PrimaryButton, Tico } from './components/ui';
@@ -7,18 +7,53 @@ import { loadEco } from './lib/eco';
 import { ACHIEVEMENTS } from './lib/awards';
 import { t } from './content/strings';
 import Home from './pages/Home';
-import Play from './pages/Play';
-import Review from './pages/Review';
-import Puzzles from './pages/Puzzles';
-import PuzzleSolve from './pages/PuzzleSolve';
-import Learn from './pages/Learn';
-import Openings from './pages/Openings';
-import Scenarios from './pages/Scenarios';
-import Characters from './pages/Characters';
-import Progress from './pages/Progress';
-import Settings from './pages/Settings';
-import Analysis from './pages/Analysis';
-import Endgames from './pages/Endgames';
+
+// Each screen is its own file, loaded on first visit, so the app starts with less code to read.
+// Once the first screen is up, the rest load quietly in the background: moving between screens stays instant.
+const loaders = {
+  Play: () => import('./pages/Play'),
+  Review: () => import('./pages/Review'),
+  Puzzles: () => import('./pages/Puzzles'),
+  PuzzleSolve: () => import('./pages/PuzzleSolve'),
+  Learn: () => import('./pages/Learn'),
+  Openings: () => import('./pages/Openings'),
+  Scenarios: () => import('./pages/Scenarios'),
+  Characters: () => import('./pages/Characters'),
+  Progress: () => import('./pages/Progress'),
+  Settings: () => import('./pages/Settings'),
+  Analysis: () => import('./pages/Analysis'),
+  Endgames: () => import('./pages/Endgames'),
+};
+/** After a new release the old file names are gone: reload once to pick up the new ones. */
+const screen = (load: () => Promise<{ default: React.ComponentType }>) => lazy(() => load().catch((err) => {
+  if (!sessionStorage.getItem('tempo.reloaded')) {
+    sessionStorage.setItem('tempo.reloaded', '1');
+    location.reload();
+    return new Promise<never>(() => {});
+  }
+  throw err;
+}).then((m) => { sessionStorage.removeItem('tempo.reloaded'); return m; }));
+const Play = screen(loaders.Play);
+const Review = screen(loaders.Review);
+const Puzzles = screen(loaders.Puzzles);
+const PuzzleSolve = screen(loaders.PuzzleSolve);
+const Learn = screen(loaders.Learn);
+const Openings = screen(loaders.Openings);
+const Scenarios = screen(loaders.Scenarios);
+const Characters = screen(loaders.Characters);
+const Progress = screen(loaders.Progress);
+const Settings = screen(loaders.Settings);
+const Analysis = screen(loaders.Analysis);
+const Endgames = screen(loaders.Endgames);
+
+const whenIdle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
+
+function preloadRest() {
+  whenIdle(() => {
+    void loadEco().catch(() => {});
+    Object.values(loaders).forEach((load) => void load().catch(() => {}));
+  });
+}
 
 function Welcome() {
   const [name, setName] = useState('');
@@ -68,12 +103,14 @@ export default function App() {
   const init = useStore((s) => s.init);
   const ready = useStore((s) => s.ready);
   const named = useStore((s) => !!s.player.name);
-  useEffect(() => { init(); loadEco(); }, [init]);
+  useEffect(() => { init(); }, [init]);
+  useEffect(() => { if (ready) preloadRest(); }, [ready]);
 
   if (!ready) return <div className="min-h-screen flex items-center justify-center"><Tico mood="time" size={96} /></div>;
 
   return (
     <AppShell>
+      <Suspense fallback={null}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/play" element={<Play />} />
@@ -92,6 +129,7 @@ export default function App() {
         <Route path="/progress/settings" element={<Navigate to="/settings" replace />} />
         <Route path="*" element={<Home />} />
       </Routes>
+      </Suspense>
       {!named && <Welcome />}
       <AwardToast />
     </AppShell>

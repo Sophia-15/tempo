@@ -7,8 +7,7 @@ import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { dailyPuzzle, loadPuzzles, puzzleStart, puzzleTitle } from '../lib/puzzles';
 import { dayCounts, dayKey, liveStreak } from '../lib/streak';
-import { recommendedId } from './Play';
-import { resultWord } from './Review';
+import { recommendedId, resultWord } from '../lib/gameMeta';
 import type { Puzzle } from '../lib/types';
 
 function partOfDay(h: number): 'morning' | 'afternoon' | 'evening' {

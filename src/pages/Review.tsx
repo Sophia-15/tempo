@@ -7,6 +7,7 @@ import EvalBar from '../components/EvalBar';
 import EvalGraph from '../components/EvalGraph';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
+import { resultWord } from '../lib/gameMeta';
 import ImportPgn from '../components/ImportPgn';
 import { Card, CharacterAvatar, Chip, UserAvatar, CoachBubble, EvalChip, PlayerBar, PrimaryButton, ProgressBar, RatingIcon, SecondaryButton, Tico } from '../components/ui';
 import { opponentOf, meOf } from '../lib/opponent';
@@ -74,13 +75,6 @@ function GamePicker() {
       )}
     </div>
   );
-}
-
-export function resultWord(g: Game) {
-  const open = g.result === '*';
-  const draw = g.result === '1/2-1/2';
-  const won = !draw && !open && (g.result === '1-0') === (g.playerColor === 'w');
-  return { won, draw, open, verb: open ? t.review.verb.played : draw ? t.review.verb.drew : won ? t.review.verb.beat : t.review.verb.lost };
 }
 
 function GameReview({ gameId }: { gameId: string }) {

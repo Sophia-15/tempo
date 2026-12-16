@@ -9,9 +9,10 @@ export default function EvalBar({ cp, mate, orientation = 'white', className = '
   return (
     <div className={`relative w-[14px] shrink-0 rounded-full overflow-hidden self-stretch ${className}`} style={{ background: '#2A2521', boxShadow: 'inset 0 0 0 1px var(--line)' }}
       role="meter" aria-label={t.a11y.evaluation} aria-valuenow={Math.round(w)} aria-valuemin={0} aria-valuemax={100} aria-valuetext={t.a11y.evalText(Math.round(w), `${cp >= 0 ? '+' : '-'}${label}`)}>
-      <div className="absolute inset-x-0" style={{
-        background: '#fff', height: `${w}%`, [whiteBottom ? 'bottom' : 'top']: 0,
-        transition: 'height 600ms cubic-bezier(.2,.8,.2,1)',
+      {/* Scaled, not resized: a height change would make the browser lay out the page every frame. */}
+      <div className="absolute inset-0" style={{
+        background: '#fff', transform: `scaleY(${w / 100})`, transformOrigin: whiteBottom ? 'bottom' : 'top',
+        transition: 'transform 600ms cubic-bezier(.2,.8,.2,1)',
       }} />
     </div>
   );

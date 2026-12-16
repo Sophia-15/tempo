@@ -8,6 +8,7 @@ import Board, { checkSquare, mateSquare, type BoardMove } from '../components/Bo
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton, Pill, Tico, CoachBubble } from '../components/ui';
+import { recommendedId } from '../lib/gameMeta';
 import { CHARACTERS, OTTO, characterById, pickLine } from '../content/characters';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
@@ -22,6 +23,8 @@ import { openingName } from '../lib/openingNames';
 type TimeId = 'casual' | '10' | '5' | '3';
 type SideId = 'w' | 'random' | 'b';
 interface EndState { result: Game['result']; reason: Game['endReason']; game?: Game }
+
+const START_FEN = new Chess().fen();
 
 const fmtClock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -41,9 +44,9 @@ export default function Play() {
   const char = characterById(charId);
 
   const [phase, setPhase] = useState<'setup' | 'game'>('setup');
-  const [startFen, setStartFen] = useState(new Chess().fen());
+  const [startFen, setStartFen] = useState(START_FEN);
   const [sans, setSans] = useState<string[]>([]);
-  const [fens, setFens] = useState<string[]>([new Chess().fen()]);
+  const [fens, setFens] = useState<string[]>(() => [START_FEN]);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [playerColor, setPlayerColor] = useState<'w' | 'b'>('w');
   const [clocks, setClocks] = useState<{ w: number; b: number } | null>(null);
@@ -78,7 +81,7 @@ export default function Play() {
   useEffect(() => () => { token.current++; }, []);
 
   function startGame(fromFen?: string) {
-    const f = fromFen ?? new Chess().fen();
+    const f = fromFen ?? START_FEN;
     const pc: 'w' | 'b' = fromFen ? (f.split(' ')[1] as 'w' | 'b') : side === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : side;
     token.current++;
     engine.newGame();
@@ -148,7 +151,7 @@ export default function Play() {
     const replay = new Chess(startFen);
     const fs: string[] = [];
     for (const s of finalSans) { replay.move(s); fs.push(replay.fen()); }
-    const isStd = startFen === new Chess().fen();
+    const isStd = startFen === START_FEN;
     const game: Game = {
       id: crypto.randomUUID(), opponentId: char.id, playerColor: pc, timeControl: time === 'casual' || !isStd ? null : `${time}+0`,
       pgn: c.pgn(), result, endReason: reason, opening: isStd ? openingOf(fs) ?? undefined : undefined,
@@ -316,10 +319,12 @@ export default function Play() {
     finishGame(playerColor === 'w' ? '0-1' : '1-0', 'resign', sans, playerColor);
   };
 
-  const opening = useMemo(() => (startFen === new Chess().fen() ? openingOf(fens.slice(1)) : null), [fens, startFen]);
+  const opening = useMemo(() => (startFen === START_FEN ? openingOf(fens.slice(1)) : null), [fens, startFen]);
   const orientation = playerColor === 'w' ? 'white' : 'black';
   const turn = fen.split(' ')[1] as 'w' | 'b';
-  const mate = mateSquare(fen);
+  // Once per position, not on every clock tick.
+  const mate = useMemo(() => mateSquare(fen), [fen]);
+  const check = useMemo(() => (mate ? null : checkSquare(fen)), [fen, mate]);
   const playerName = player.name || t.common.you;
 
   // ---------- Setup state ----------
@@ -330,7 +335,7 @@ export default function Play() {
         board={
           <>
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={t.levels[char.level] ?? char.level} />
-            <div className="flex gap-3"><EvalBar cp={0} orientation={previewOrientation} /><Board fen={new Chess().fen()} orientation={previewOrientation} label={t.a11y.boards.preview} /></div>
+            <div className="flex gap-3"><EvalBar cp={0} orientation={previewOrientation} /><Board fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} /></div>
             <PlayerBar initial={playerName[0]} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
           </>
         }
@@ -399,7 +404,7 @@ export default function Play() {
             <div className="board-row flex gap-3">
               <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />
               <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
-                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={mate ? null : checkSquare(fen)} mate={mate}
+                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
             <PlayerBar initial={playerName[0]} name={playerName} rating={player.rapid.value} clock={bottomClock} mine active={turn === playerColor && !end} />
@@ -455,10 +460,6 @@ export default function Play() {
       )}
     </>
   );
-}
-
-export function recommendedId(rating: number): string {
-  return (CHARACTERS.find((c) => c.rating > rating) ?? CHARACTERS[CHARACTERS.length - 1]).id;
 }
 
 interface ChatMsg { id: number; text: string; who: 'bot' | 'otto' }

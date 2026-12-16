@@ -4,7 +4,7 @@ import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { liveStreak } from '../lib/streak';
 import { listAwards } from '../lib/awards';
-import { resultWord } from './Review';
+import { resultWord } from '../lib/gameMeta';
 import { isProvisional } from '../lib/puzzleRating';
 
 export default function Progress() {

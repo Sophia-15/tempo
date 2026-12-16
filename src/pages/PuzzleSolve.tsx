@@ -244,10 +244,15 @@ function useTicker(active: boolean) {
 }
 
 function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; orientation: 'white' | 'black' }) {
+  // Once per position, not on every tick of the timer.
+  const [mate, check] = useMemo(() => {
+    if (!run.fen) return [null, null];
+    const m = mateSquare(run.fen);
+    return [m, m ? null : checkSquare(run.fen)];
+  }, [run.fen]);
   if (!run.fen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
-  const mate = mateSquare(run.fen);
   return <Board fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.canMove} onMove={run.onMove}
-    arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={mate ? null : checkSquare(run.fen)} label={t.a11y.boards.puzzle}
+    arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={check} label={t.a11y.boards.puzzle}
     outcome={run.status === 'solved' ? run.side : null} landing={run.landing} onLanding={run.onLanding} />;
 }
 
