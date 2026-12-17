@@ -1,22 +1,27 @@
+import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp } from 'lucide-react';
-import Board, { checkSquare, mateSquare } from '../components/Board';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Pause, Play as PlayIcon } from 'lucide-react';
+import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
+import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
 import EvalGraph from '../components/EvalGraph';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
 import { resultWord } from '../lib/gameMeta';
-import ImportPgn from '../components/ImportPgn';
-import { Card, CharacterAvatar, Chip, UserAvatar, CoachBubble, EvalChip, PlayerBar, PrimaryButton, ProgressBar, RatingIcon, SecondaryButton, Tico } from '../components/ui';
+import ImportGames from '../components/ImportGames';
+import Select from '../components/Select';
+import { Card, Chip, PlayerAvatar, CoachBubble, EvalChip, PlayerBar, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
 import { opponentOf, meOf } from '../lib/opponent';
 import { t } from '../content/strings';
-import { locale } from '../lib/i18n';
+import { lang, locale } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { getGame } from '../lib/storage';
-import { analyseGame, coachLine, moveNumberLabel, type ReviewMove } from '../lib/classify';
+import { analyseGame, coachLine, gamePerformance, moveNumberLabel, REVIEW_DEPTH, type ReviewMove } from '../lib/classify';
+import { ENGINE_NAME } from '../lib/engine';
 import { RATING_META } from '../lib/ratingMeta';
+import { playMoveSound } from '../lib/sound';
 import type { Game, MoveRating } from '../lib/types';
 import { openingName } from '../lib/openingNames';
 
@@ -31,46 +36,73 @@ export default function Review() {
 
 function GamePicker() {
   const games = useStore((s) => s.games);
-  const name = useStore((s) => s.player.name);
+  const player = useStore((s) => s.player);
   const [importing, setImporting] = useState(false);
+  const [filters, setFilters] = useState<string[]>([]);
+  const [limit, setLimit] = useState(50);
+  const pt = lang === 'pt';
+  const source = (g: Game) => !g.imported ? 'Tempo' : g.imported.source === 'chesscom' ? 'Chess.com' : 'PGN';
+  const labels = pt ? ['Todas as fontes', 'Todos os ritmos', 'Todos os resultados', 'Ambas as cores']
+    : ['All sources', 'All formats', 'All results', 'Both colors'];
+  const outcomes = pt ? ['Vitória', 'Derrota', 'Empate', 'Em andamento'] : ['Win', 'Loss', 'Draw', 'Unfinished'];
+  const options = [['Tempo', 'Chess.com', 'PGN'], [...new Set(games.map(g => g.imported?.timeClass ?? g.timeControl ?? '—'))],
+    outcomes, [t.common.white, t.common.black]];
+  const filtered = games.filter(g => {
+    const r = resultWord(g);
+    const values = [source(g), g.imported?.timeClass ?? g.timeControl ?? '—',
+      outcomes[r.open ? 3 : r.draw ? 2 : r.won ? 0 : 1], g.playerColor === 'w' ? t.common.white : t.common.black];
+    return values.every((value, i) => !filters[i] || filters[i] === value);
+  });
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <h1 className="h1">{t.review.pick}</h1>
-        <SecondaryButton onClick={() => setImporting(true)}><FileUp size={20} aria-hidden /> {t.review.import}</SecondaryButton>
+        <div className="flex gap-2 items-start flex-wrap">
+          <PrimaryButton small color="cobalt" onClick={() => setImporting(true)}><FileUp size={20} aria-hidden /> {t.review.import}</PrimaryButton>
+        </div>
       </div>
-      {importing && <ImportPgn onClose={() => setImporting(false)} />}
+      <ImportGames open={importing} setOpen={setImporting} onImported={() => { setFilters([]); setLimit(50); }} />
       {games.length === 0 ? (
-        <Card className="flex items-center gap-5">
+        <Card className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
           <Tico mood="oops" size={96} />
-          <div className="flex flex-col gap-3 items-start">
+          <div className="flex flex-col gap-3 items-center sm:items-start">
             <p className="text-[18px]">{t.review.noGames}</p>
-            <div className="flex gap-2 flex-wrap">
-              <PrimaryButton small to="/play">{t.home.play}</PrimaryButton>
-              <SecondaryButton onClick={() => setImporting(true)}>{t.review.import}</SecondaryButton>
-            </div>
+            <SecondaryButton to="/play">{t.home.play}</SecondaryButton>
           </div>
         </Card>
       ) : (
         <div className="flex flex-col gap-3">
-          {games.slice(0, 50).map((g) => {
-            const c = opponentOf(g);
-            const res = resultWord(g);
-            const me = g.imported ? (g.playerColor === 'w' ? g.imported.white : g.imported.black) : name || t.common.you;
-            return (
-              <Link key={g.id} to={`/review/${g.id}`} className="card !p-4 flex items-center gap-4 no-underline text-ink hover:bg-card-soft transition-colors">
-                {c.avatar ? <CharacterAvatar src={c.avatar} size={52} /> : <UserAvatar initial={c.initial} size={52} />}
-                <div className="flex-1 min-w-0">
-                  <div className="font-extrabold text-[18px] truncate">{me} {res.verb} {c.first}</div>
-                  <div className="text-[15px] text-muted truncate">
-                    {new Date(g.playedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' })} · {g.imported ? `${t.review.imported} · ` : ''}{(g.opening && openingName(g.opening.name)) ?? (g.imported ? '' : t.play.practice)}
-                    {g.review ? ` · ${(g.playerColor === 'w' ? g.review.accuracy.w : g.review.accuracy.b).toFixed(1)} accuracy` : ''}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {labels.map((label, i) => <Select key={label} label={label} value={filters[i] ?? ''}
+              options={[{ value: '', label }, ...options[i].map(value => ({ value, label: value }))]}
+              onChange={value => { const next = [...filters]; next[i] = value; setFilters(next); setLimit(50); }} />)}
+          </div>
+          {!filtered.length && <p>{pt ? 'Nenhuma partida com esses filtros.' : 'No games match these filters.'}</p>}
+          {!!filtered.length && <div className="card !p-0 divide-y divide-line overflow-hidden">
+            {filtered.slice(0, limit).map((g) => {
+              const c = opponentOf(g);
+              const res = resultWord(g);
+              const me = meOf(g, player, t.common.you);
+              return (
+                <Link key={g.id} to={`/review/${g.id}`} className="p-4 flex items-center gap-3 no-underline text-ink hover:bg-card-soft transition-colors">
+                  <PlayerAvatar name={c.name} avatar={c.avatar} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-extrabold text-[17px] break-words">{me.name} <span className="text-muted num">({me.rating ?? '—'})</span> {res.verb} {c.first} <span className="text-muted num">({c.rating ?? '—'})</span></div>
+                    <div className="text-[14px] text-muted">
+                      <span className="font-bold">{source(g)}</span> · {[new Date(g.playedAt).toLocaleDateString(locale),
+                        g.playerColor === 'w' ? t.common.white : t.common.black, g.imported?.timeClass ?? g.timeControl,
+                        g.opening && openingName(g.opening.name), g.review && g.review.accuracy[g.playerColor].toFixed(1) + ' ' + t.review.accuracy,
+                      ].filter(Boolean).join(' · ')}
+                    </div>
                   </div>
-                </div>
-                <Chip bg={res.won ? 'var(--good-tint)' : res.draw || res.open ? 'var(--card-soft)' : 'var(--bad-tint)'}>{g.result}</Chip>
-              </Link>
-            );
-          })}
+                  {g.endReason === 'stalemate'
+                    ? <Chip bg="var(--sun-tint)" fg="var(--sun-text)">{t.play.stalemateLabel} · {g.result}</Chip>
+                    : <Chip bg={res.won ? 'var(--good-tint)' : res.draw || res.open ? 'var(--card-soft)' : 'var(--bad-tint)'}>{g.result}</Chip>}
+                </Link>
+              );
+            })}
+          </div>}
+          {filtered.length > limit && <SecondaryButton onClick={() => setLimit(limit + 50)}>{pt ? 'Mostrar mais' : 'Show more'}</SecondaryButton>}
         </div>
       )}
     </div>
@@ -88,6 +120,8 @@ function GameReview({ gameId }: { gameId: string }) {
   const [mode, setMode] = useState<'summary' | 'step'>('summary');
   const [ply, setPly] = useState(-1);
   const [showBest, setShowBest] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [pauseOnMoments, setPauseOnMoments] = useState(true);
 
   useEffect(() => {
     if (game === undefined) getGame(gameId).then((g) => setGame(g ?? null));
@@ -100,41 +134,87 @@ function GameReview({ gameId }: { gameId: string }) {
       if (!alive) return;
       setMoves(r.moves);
       setAccuracy(r.accuracy);
-      const g = { ...game, review: { moves: r.moves, accuracy: r.accuracy } } as Game;
+      const g = { ...game, review: { moves: r.moves, accuracy: r.accuracy, engine: ENGINE_NAME, targetDepth: REVIEW_DEPTH } } as Game;
       await updateGame(g);
     });
     return () => { alive = false; };
   }, [game, moves, updateGame]);
 
-  const moments = useMemo(() => {
-    if (!moves) return [];
-    const xs = moves.map((m, i) => (MOMENT_KINDS.includes(m.rating) ? i : -1)).filter((i) => i >= 0);
-    if (moves.length && !xs.includes(moves.length - 1)) xs.push(moves.length - 1);
-    return xs;
+  const momentSet = useMemo(() => {
+    if (!moves) return new Set<number>();
+    const s = new Set<number>();
+    moves.forEach((m, i) => { if (MOMENT_KINDS.includes(m.rating)) s.add(i); });
+    if (moves.length) s.add(moves.length - 1);
+    return s;
   }, [moves]);
 
-  const mIdx = moments.indexOf(ply);
-  const goMoment = (k: number) => { if (moments.length) { setPly(moments[Math.max(0, Math.min(moments.length - 1, k))]); setShowBest(false); setMode('step'); } };
-  const nextMoment = () => {
-    const k = moments.findIndex((p) => p > ply);
-    if (k === -1) { setMode('summary'); setPly(-1); } else goMoment(k);
+  const stepTo = (i: number, opts?: { playSound?: boolean; keepPlaying?: boolean }) => {
+    if (!moves?.length) return;
+    const clamped = Math.max(0, Math.min(moves.length - 1, i));
+    setPly(clamped);
+    setShowBest(false);
+    setMode('step');
+    if (!opts?.keepPlaying) setPlaying(false);
+    if (opts?.playSound) soundFor(moves[clamped]);
   };
-  const prevMoment = () => {
-    const ks = moments.filter((p) => p < ply);
-    if (!ks.length) { setMode('summary'); setPly(-1); } else goMoment(moments.indexOf(ks[ks.length - 1]));
+
+  const startReview = () => {
+    if (!moves?.length) return;
+    stepTo(0, { playSound: true, keepPlaying: true });
+    setPlaying(moves.length > 1 && !(pauseOnMoments && momentSet.has(0)));
+  };
+
+  const togglePlay = () => {
+    if (!moves?.length) return;
+    if (playing) { setPlaying(false); return; }
+    if (mode === 'summary' || ply >= moves.length - 1) {
+      startReview();
+      return;
+    }
+    const next = ply + 1;
+    stepTo(next, { playSound: true, keepPlaying: true });
+    setPlaying(next < moves.length - 1 && !(pauseOnMoments && momentSet.has(next)));
   };
 
   useEffect(() => {
+    if (!playing || !moves || mode !== 'step') return;
+    if (ply >= moves.length - 1) { setPlaying(false); return; }
+    const id = window.setTimeout(() => {
+      const next = ply + 1;
+      if (next >= moves.length) { setPlaying(false); return; }
+      setPly(next);
+      setShowBest(false);
+      soundFor(moves[next]);
+      if (next >= moves.length - 1 || (pauseOnMoments && momentSet.has(next))) {
+        setPlaying(false);
+      }
+    }, 650);
+    return () => window.clearTimeout(id);
+  }, [playing, ply, moves, mode, pauseOnMoments, momentSet]);
+
+  useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (!moves || (e.target as HTMLElement)?.closest?.('input, textarea, [role="application"]')) return;
-      if (e.key === 'ArrowRight') { e.preventDefault(); mode === 'summary' ? goMoment(0) : nextMoment(); }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); if (mode === 'step') prevMoment(); }
+      const target = e.target as HTMLElement | null;
+      if (!moves?.length || target?.closest?.('input, textarea, [role="application"]')) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (mode === 'summary') stepTo(0, { playSound: true });
+        else if (ply < moves.length - 1) stepTo(ply + 1, { playSound: true });
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (mode === 'step' && ply > 0) stepTo(ply - 1);
+      }
+      if (e.key === ' ' && !target?.closest?.('button')) {
+        e.preventDefault();
+        togglePlay();
+      }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
 
-  if (game === null) return <Card className="flex items-center gap-4"><Tico mood="oops" size={80} /><p>{t.review.notFound}</p></Card>;
+  if (game === null) return <Card className="flex items-center gap-4"><Tico mood="oops" size={80} /><p>{t.review.notFound}</p><BackLink to="/review" label={t.nav.review} /></Card>;
   if (!game) return null;
 
   const char = opponentOf(game);
@@ -161,75 +241,111 @@ function GameReview({ gameId }: { gameId: string }) {
     : moves?.length ? { from: moves[moves.length - 1].uci.slice(0, 2), to: moves[moves.length - 1].uci.slice(2, 4) }
     : plainMoves?.length ? { from: plainMoves[plainMoves.length - 1].from, to: plainMoves[plainMoves.length - 1].to } : null;
   const mate = mateSquare(boardFen);
+  const stalemate = mate ? null : stalemateSquare(boardFen);
   const evals = moves ? [0, ...moves.map((m) => m.evalCp)] : [];
   const curEval = cur ? (showBest ? (ply > 0 ? moves![ply - 1].evalCp : 0) : cur.evalCp) : evals[evals.length - 1] ?? 0;
-  const resultChip = res.open ? `${t.play.reason.unfinished} · *` : `${res.won ? t.review.resultShort.won : res.draw ? t.review.resultShort.draw : t.review.resultShort.lost} ${t.play.reason[game.endReason]} · ${game.result}`;
+  const isStalemate = game.endReason === 'stalemate';
+  const resultChip = res.open ? `${t.play.reason.unfinished} · *`
+    : isStalemate ? `${t.play.stalemateLabel} (${t.review.resultShort.draw}) · ${game.result}`
+    : `${res.won ? t.review.resultShort.won : res.draw ? t.review.resultShort.draw : t.review.resultShort.lost} ${t.play.reason[game.endReason]} · ${game.result}`;
 
   const boardCol = (
     <>
-      <PlayerBar avatar={char.avatar} initial={char.initial} name={char.name} rating={char.rating} sub={char.sub}
-        right={game.opening && <Chip bg="var(--sun-tint)" className="hidden sm:inline-flex max-w-[240px] truncate">{openingName(game.opening.name)}</Chip>} />
-      <div className="flex gap-3">
+      <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating ?? '—'} sub={char.sub}
+        right={game.opening && <Chip bg="var(--sun-tint)" className="max-sm:!hidden min-w-0">
+          <span className="truncate" title={openingName(game.opening.name)}>{openingName(game.opening.name)}</span>
+        </Chip>} />
+      <div className="board-row flex gap-3">
         <EvalBar cp={curEval} orientation={orientation} />
-        <Board fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} check={mate ? null : checkSquare(boardFen)}
+        <Board fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
-      <PlayerBar initial={me.initial} name={me.name} rating={me.rating}
-        right={<span className="num text-[14px] px-3 py-1.5 rounded-[6px] bg-ink text-on-ink">{resultChip}</span>} />
+      <PlayerBar name={me.name} rating={me.rating ?? '—'}
+        right={
+          <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
+            style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
+            <span className="hidden sm:inline">{resultChip}</span>
+            <span className="sm:hidden">{game.result}</span>
+          </span>
+        } />
     </>
   );
 
   if (!moves || !accuracy) {
     return (
       <Layout board={boardCol} panel={
-        <div className="card flex flex-col gap-5">
+        <div className="review-panel card flex flex-col justify-center gap-5">
+          <BackLink to="/review" label={t.nav.review} />
           <CoachBubble tint="var(--cobalt-tint)">{t.review.analysing(Math.round(progress * 100))}</CoachBubble>
           <ProgressBar value={progress} />
+          <p className="text-sm font-bold text-muted text-center">{ENGINE_NAME} · {t.analysis.targetDepth} {REVIEW_DEPTH}</p>
         </div>
       } />
     );
   }
 
   const counts = (col: 'w' | 'b', k: MoveRating) => moves.filter((m) => m.color === col && m.rating === k).length;
-  const opp = pc === 'w' ? 'b' : 'w';
+  const opp: 'w' | 'b' = pc === 'w' ? 'b' : 'w';
 
   if (mode === 'summary') {
     return (
       <Layout board={boardCol} panel={
-        <div className="card flex flex-col gap-5">
-          <CoachBubble tint="var(--coral-tint)">{storyLine(game, moves, char.first)}</CoachBubble>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-[12px] p-4" style={{ background: 'var(--cobalt-tint)' }}>
-              <div className="label" style={{ color: 'var(--cobalt-text)' }}>{t.common.you}</div>
-              <div className="big-num text-[48px]">{accuracy[pc].toFixed(1)}</div>
-              <div className="text-[14px] text-muted">{t.review.accuracy}</div>
-            </div>
-            <div className="rounded-[12px] p-4 bg-card-soft" style={{ border: '2px solid var(--line)' }}>
-              <div className="label text-muted">{char.first}</div>
-              <div className="big-num text-[48px]">{moves.some((x) => x.color === opp) ? accuracy[opp].toFixed(1) : 'n/a'}</div>
-              <div className="text-[14px] text-muted">{t.review.accuracy}</div>
-            </div>
+        <Card className="review-panel flex flex-col gap-3 !p-4">
+          <div className="flex items-center justify-between gap-2">
+            <BackLink to="/review" label={t.nav.review} />
+            {game.imported?.externalUrl && <a href={game.imported.externalUrl} target="_blank" rel="noopener noreferrer"
+              className="text-sm text-muted font-bold hover:underline">Chess.com ↗</a>}
           </div>
-          <table className="w-full text-[16px]">
-            <caption className="sr-only">Move ratings, you and {char.first}</caption>
-            <thead className="sr-only"><tr><th>Rating</th><th>{t.common.you}</th><th>Icon</th><th>{char.first}</th></tr></thead>
+          <h1 className="h2">{t.review.summary}</h1>
+          <CoachBubble size={42} tint="var(--cobalt-tint)">{storyLine(game, moves, char.first)}</CoachBubble>
+          <table className="w-full table-fixed">
+            <caption className="sr-only">{t.review.breakdown}</caption>
+            <thead>
+              <tr className="text-sm text-muted">
+                <th className="w-[42%]" />
+                <th className="text-right">{t.common.you}</th>
+                <th className="text-right" title={char.first}>{t.a11y.opponent}</th>
+              </tr>
+            </thead>
             <tbody>
-              {COUNT_KINDS.map((k) => {
+              <tr>
+                <th scope="row" className="text-left text-[15px]">{t.review.performance}</th>
+                {([pc, opp] as const).map(side => {
+                  const estimate = gamePerformance(moves, side);
+                  return <td key={side} className="num text-right text-[18px]">{estimate === null ? '—' : `≈${estimate}`}</td>;
+                })}
+              </tr>
+              <tr className="border-b-2 border-line">
+                <th scope="row" className="text-left capitalize pb-3">{t.review.accuracy}</th>
+                {([pc, opp] as const).map(side => (
+                  <td key={side} className="num text-right text-[23px] pb-3" style={{ color: side === pc ? 'var(--cobalt-text)' : undefined }}>
+                    {moves.some(x => x.color === side) ? accuracy[side].toFixed(1) : '—'}
+                  </td>
+                ))}
+              </tr>
+              {COUNT_KINDS.map(k => {
                 const a = counts(pc, k), b = counts(opp, k);
+                if (!a && !b) return null;
                 return (
-                  <tr key={k} className="h-[38px]">
-                    <th scope="row" className="text-left font-bold">{RATING_META[k].label}</th>
-                    <td className="num text-right w-10 pr-3" style={{ color: a ? 'var(--ink)' : 'var(--muted)', opacity: a ? 1 : 0.6 }}>{a}</td>
-                    <td className="w-8"><span style={{ opacity: a || b ? 1 : 0.35 }} className="inline-flex"><RatingIcon rating={k} size={24} /></span></td>
-                    <td className="num text-right w-10" style={{ color: b ? 'var(--ink)' : 'var(--muted)', opacity: b ? 1 : 0.6 }}>{b}</td>
+                  <tr key={k} className="h-9">
+                    <th scope="row" className="text-left font-bold text-[15px]">
+                      <span className="flex gap-2 items-center"><RatingBadge rating={k} size={20} />{RATING_META[k].label}</span>
+                    </th>
+                    <td className="num text-right">{a || '—'}</td>
+                    <td className="num text-right">{b || '—'}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          <PrimaryButton color="cobalt" onClick={() => goMoment(0)} disabled={!moments.length}>{t.review.startReview}</PrimaryButton>
-        </div>
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer font-bold">{t.review.performance} · {lang === 'pt' ? 'Como funciona?' : 'How is it estimated?'}</summary>
+            <p className="mt-2">{t.review.performanceHint}</p>
+          </details>
+          {game.review?.engine && <p className="text-sm text-muted">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
+          <PrimaryButton color="cobalt" small onClick={startReview} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
+        </Card>
       } />
     );
   }
@@ -237,37 +353,58 @@ function GameReview({ gameId }: { gameId: string }) {
   // Step state
   const m = cur!;
   const line = coachLine(m, moveNumberLabel(m.fenBefore), m.color === pc);
-  const last = mIdx === moments.length - 1 || moments.findIndex((p) => p > ply) === -1;
+  const atStart = ply <= 0;
+  const atEnd = ply >= moves.length - 1;
   return (
     <Layout board={boardCol} panel={
-      <div className="card flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <span className="label text-muted">{mIdx >= 0 ? t.review.moment(mIdx + 1, moments.length) : `${moveNumberLabel(m.fenBefore)}${m.san}`}</span>
-          <span className="text-[14px] font-bold text-muted">{m.color === pc ? t.common.you : char.first}</span>
+      <Card className="review-panel flex flex-col gap-3 !p-4">
+        <div className="flex items-center justify-between gap-2 text-sm font-bold">
+          <span className="truncate tabular-nums">{t.review.moveOf(ply + 1, moves.length)} · {m.color === pc ? t.common.you : char.first}</span>
+          <button type="button" onClick={() => { setPlaying(false); setMode('summary'); setPly(-1); setShowBest(false); }}
+            className="cursor-pointer hover:underline text-[var(--cobalt-text)]">
+            {atEnd ? t.review.finish : t.review.summary}
+          </button>
         </div>
-        <CoachBubble tint={RATING_META[m.rating].tint}
-          header={{ rating: m.rating, title: line.title, chip: <EvalChip cp={m.evalCp} mate={m.mate} /> }}>
-          {line.text}
+        <CoachBubble className="review-coach" size={48} tint={RATING_META[m.rating].tint}
+          header={{ rating: m.rating, title: line.title }}>
+          <div key={ply} className="h-full overflow-y-auto">{line.text}</div>
         </CoachBubble>
-        <div className="grid grid-cols-2 gap-2.5">
-          <SecondaryButton onClick={() => setShowBest((v) => !v)} aria-pressed={showBest} disabled={m.bestUci === m.uci}
-            style={showBest ? { borderColor: 'var(--good)', background: 'var(--good-tint)' } : undefined}>
-            {showBest ? t.review.hideBest : t.review.showBest}{m.bestUci !== m.uci ? `: ${m.bestSan}` : ''}
-          </SecondaryButton>
-          <PrimaryButton color="cobalt" small onClick={nextMoment}>{last ? t.review.finish : t.review.next}</PrimaryButton>
+        <div className="flex items-center justify-between gap-2 h-9">
+          <button type="button" className="text-[15px] font-bold enabled:underline enabled:cursor-pointer disabled:text-muted truncate"
+            disabled={m.bestUci === m.uci} onClick={() => { setPlaying(false); setShowBest(v => !v); }} aria-pressed={showBest}>
+            {m.bestUci === m.uci ? RATING_META.best.label : showBest ? t.review.hideBest : t.review.showBest} · {m.bestSan}
+          </button>
+          <EvalChip cp={m.evalCp} mate={m.mate} />
         </div>
-        <MoveList moves={moves.map((x) => ({ san: x.san, rating: x.rating === 'book' || MOMENT_KINDS.includes(x.rating) || x.rating === 'best' ? x.rating : undefined }))}
-          active={ply} onPick={(i) => { setPly(i); setShowBest(false); }} startsBlack={startFen.split(' ')[1] === 'b'} startNumber={Number(startFen.split(' ')[5])} className="h-[180px]" />
-        <EvalGraph values={evals} current={ply + 1} onPick={(i) => { if (i > 0) { setPly(i - 1); setShowBest(false); } }} />
-        <div className="grid grid-cols-4 gap-2">
-          <SecondaryButton aria-label={t.review.summary} title={t.review.summary} onClick={() => { setMode('summary'); setPly(-1); }}><ChevronsLeft aria-hidden /></SecondaryButton>
-          <SecondaryButton aria-label={t.review.prev} title={t.review.prev} onClick={prevMoment}><ChevronLeft aria-hidden /></SecondaryButton>
-          <SecondaryButton aria-label={t.review.nextM} title={t.review.nextM} onClick={nextMoment} disabled={last}><ChevronRight aria-hidden /></SecondaryButton>
-          <SecondaryButton aria-label={t.review.last} title={t.review.last} onClick={() => goMoment(moments.length - 1)}><ChevronsRight aria-hidden /></SecondaryButton>
+        <MoveList moves={moves} active={ply} onPick={stepTo} startsBlack={startFen.split(' ')[1] === 'b'}
+          startNumber={Number(startFen.split(' ')[5])} className="review-moves h-44" />
+        <EvalGraph values={evals} current={ply + 1} onPick={i => stepTo(i - 1)} />
+        <div className="grid grid-cols-5 gap-2">
+          <SecondaryButton className="!px-0" aria-label={t.review.firstMove} title={t.review.firstMove} disabled={atStart} onClick={() => stepTo(0)}><ChevronsLeft aria-hidden /></SecondaryButton>
+          <SecondaryButton className="!px-0" aria-label={t.review.prevMove} title={t.review.prevMove} disabled={atStart} onClick={() => stepTo(ply - 1)}><ChevronLeft aria-hidden /></SecondaryButton>
+          <PrimaryButton small color="cobalt" className="!px-0" aria-label={playing ? t.review.pause : t.review.play} title={playing ? t.review.pause : t.review.play} onClick={togglePlay}>
+            {playing ? <Pause size={20} aria-hidden /> : <PlayIcon size={20} aria-hidden />}
+          </PrimaryButton>
+          <SecondaryButton className="!px-0" aria-label={t.review.nextMove} title={t.review.nextMove} disabled={atEnd} onClick={() => stepTo(ply + 1, { playSound: true })}><ChevronRight aria-hidden /></SecondaryButton>
+          <SecondaryButton className="!px-0" aria-label={t.review.lastMove} title={t.review.lastMove} disabled={atEnd} onClick={() => stepTo(moves.length - 1)}><ChevronsRight aria-hidden /></SecondaryButton>
         </div>
-      </div>
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <span className="text-[14px] font-bold text-muted">{t.review.pauseOnMoments}</span>
+          <button type="button" role="switch" aria-checked={pauseOnMoments} aria-label={t.review.pauseOnMoments}
+            className="switch" onClick={() => setPauseOnMoments((v) => !v)}>
+            <span />
+          </button>
+        </div>
+      </Card>
     } />
   );
+}
+
+function soundFor(m: ReviewMove) {
+  try {
+    const mv = new Chess(m.fenBefore).move(m.san);
+    playMoveSound(mv);
+  } catch { /* ignore */ }
 }
 
 function storyLine(g: Game, moves: ReviewMove[], opp: string): string {

@@ -20,6 +20,8 @@ const BASE: Character[] = [
       botWins: ['I won? I WON! Peep peep!', 'Wait, really? Yay!'],
       playerWins: ['Good game! Can we play again?', 'You are really good at this.'],
       draw: ['A tie! Everybody wins!'],
+      explainBlunder: ['Whoa, watch out!', 'Uh oh, look closely!'],
+      explainSlip: ['Ooh, be careful there!', 'Hmm, I think there was a trickier move!'],
     },
   },
   {
@@ -38,6 +40,8 @@ const BASE: Character[] = [
       botWins: ['Ribbit! I ate my way to victory!'],
       playerWins: ['Well played. I will be back, hungrier.'],
       draw: ['A draw? Fine, I will take the leftovers.'],
+      explainBlunder: ['Ribbit! Careful with that one!', 'Ooh, big splash!'],
+      explainSlip: ['Ribbit... that gives me an opening.', 'Hmm, almost!'],
     },
   },
   {
@@ -56,6 +60,8 @@ const BASE: Character[] = [
       botWins: ['Good queen! Who is a good queen?'],
       playerWins: ['Good game! You earned a biscuit.'],
       draw: ['A draw. Belly rubs all round.'],
+      explainBlunder: ['Woof! Look out for that!', 'Whoa, hold on!'],
+      explainSlip: ['Ruff... that one was a bit loose.', 'My nose says there was a stronger move.'],
     },
   },
   {
@@ -74,6 +80,8 @@ const BASE: Character[] = [
       botWins: ['Caught you. Better luck next time.'],
       playerWins: ['Well done. You dodged every trap.'],
       draw: ['A draw. We are both too clever.'],
+      explainBlunder: ['Hehe, walked right into it!', 'Careful, friend.'],
+      explainSlip: ['A tiny slip. Look closely.', 'Not quite sharp enough.'],
     },
   },
   {
@@ -92,6 +100,8 @@ const BASE: Character[] = [
       botWins: ['Patience always pays, darling.'],
       playerWins: ['Beautifully played. I concede gracefully.'],
       draw: ['A draw. How civilised.'],
+      explainBlunder: ['Careless, darling.', 'Oh dear, look at what that allows.'],
+      explainSlip: ['A little imprecise, darling.', 'You can do sharper than that.'],
     },
   },
   {
@@ -110,6 +120,8 @@ const BASE: Character[] = [
       botWins: ['ROAR! That is how you attack!'],
       playerWins: ['Good fight! You held the line.'],
       draw: ['A draw? I wanted more blood. Well played.'],
+      explainBlunder: ['Ha! That leaves the door wide open!', 'Whoa, heavy slip!'],
+      explainSlip: ['A bit soft! You had more bite.', 'Careful, that hands me the initiative.'],
     },
   },
   {
@@ -128,6 +140,8 @@ const BASE: Character[] = [
       botWins: ['Exactly as the books predicted.'],
       playerWins: ['Well played. I shall study this game.'],
       draw: ['A theoretical draw. Fitting.'],
+      explainBlunder: ['Caw. A serious oversight.', 'That is not in any book.'],
+      explainSlip: ['A slight inaccuracy.', 'More precision was called for.'],
     },
   },
   {
@@ -146,6 +160,8 @@ const BASE: Character[] = [
       botWins: ['Slow and steady, as always.'],
       playerWins: ['Splendid. You have beaten the old tortoise.'],
       draw: ['A draw. A fair result.'],
+      explainBlunder: ['Haste, young one.', 'Pause and look closely.'],
+      explainSlip: ['A small slip, easy to mend.', 'Patience. There was a steadier line.'],
     },
   },
 ];

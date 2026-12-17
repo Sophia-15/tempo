@@ -1,3 +1,4 @@
+import BackLink from '../components/BackLink';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
@@ -178,6 +179,10 @@ export default function PuzzleSolve() {
   const { mode = 'rated' } = useParams();
   const m = (['rated', 'daily', 'rush', 'custom', 'opening'].includes(mode) ? mode : 'rated') as Mode;
   if (m === 'opening') return <OpeningPuzzles />;
+  return <PuzzleSession mode={m} />;
+}
+
+function PuzzleSession({ mode: m }: { mode: Exclude<Mode, 'opening'> }) {
   const [all, setAll] = useState<Puzzle[] | null>(null);
   useEffect(() => { loadPuzzles().then(setAll); }, []);
   if (!all) return <Card className="flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.puzzles.loading}</p></Card>;
@@ -330,11 +335,12 @@ function Single({ all, mode }: { all: Puzzle[]; mode: 'rated' | 'daily' }) {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={orientation} />} panel={
       <div className="card flex flex-col gap-5">
-        <div className="flex items-center justify-between">
+        {!(mode === 'daily' && result) && <BackLink to="/puzzles" label={t.puzzles.title} />}
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="label text-muted">{mode === 'daily' ? t.puzzles.daily : `${t.puzzles.diff[player.settings.difficulty]} · ${puzzle.rating}`}</span>
           {mode === 'rated' && (
             <span className="flex items-baseline gap-2">
-              <span className="mono text-[22px] px-3 py-1 rounded-[8px] bg-card-soft" aria-label={t.a11y.time}
+              <span className="num tracking-[0.01em] text-[22px] px-3 py-1 rounded-[8px] bg-card-soft" aria-label={t.a11y.time}
                 style={{ color: run.status === 'playing' && ticking > targetSeconds(puzzle) ? 'var(--bad-text)' : undefined }}>{fmt(ticking)}</span>
               <span className="text-[13px] font-extrabold text-muted">{t.puzzles.target(fmt(targetSeconds(puzzle)))}</span>
             </span>
@@ -407,6 +413,7 @@ function Rush({ all }: { all: Puzzle[] }) {
     return (
       <Layout board={<Board fen={puzzle?.fen ?? new Chess().fen()} label={t.a11y.boards.rush} />} panel={
         <div className="card flex flex-col gap-5">
+          <BackLink to="/puzzles" label={t.puzzles.title} />
           <div className="flex items-center gap-4">
             <Tico mood="time" size={84} />
             <div>
@@ -430,7 +437,7 @@ function Rush({ all }: { all: Puzzle[] }) {
         <div className="flex items-center justify-between">
           <span className="big-num text-[56px]" aria-label={`${score} solved`}>{score}</span>
           <div className="flex flex-col items-end gap-2">
-            {config !== 'survival' && <span className="mono text-[24px] px-3 py-1 rounded-[8px] bg-ink text-on-ink" aria-label={t.a11y.timeLeft}>{fmt(left)}</span>}
+            {config !== 'survival' && <span className="num tracking-[0.01em] text-[24px] px-3 py-1 rounded-[8px] bg-ink text-on-ink" aria-label={t.a11y.timeLeft}>{fmt(left)}</span>}
             <div className="flex gap-1" aria-label={`${3 - misses} lives left`}>
               {[0, 1, 2].map((i) => <Heart key={i} size={26} fill={i < 3 - misses ? 'var(--berry)' : 'none'} color={i < 3 - misses ? 'var(--berry)' : 'var(--line)'} aria-hidden />)}
             </div>
@@ -449,8 +456,19 @@ function Custom({ all }: { all: Puzzle[] }) {
   const [params] = useSearchParams();
   const attempts = useStore((s) => s.attempts);
   const record = useRecord();
-  const [themes, setThemes] = useState<string[]>(params.get('theme') ? [params.get('theme')!] : []);
-  const [range, setRange] = useState<number>(1);
+  const requested = params.get('theme') ?? '';
+  const initialTheme = Object.hasOwn(THEME_LABELS, requested) ? requested : '';
+  const choices = initialTheme && !CUSTOM_THEMES.includes(initialTheme) ? [initialTheme, ...CUSTOM_THEMES] : CUSTOM_THEMES;
+  const [themes, setThemes] = useState<string[]>(initialTheme ? [initialTheme] : []);
+  const [range, setRange] = useState(() => {
+    if (!initialTheme) return 1;
+    const target = useStore.getState().player.puzzle.value;
+    const closest = all.reduce<Puzzle | null>((best, p) => {
+      if (!p.themes.includes(initialTheme) || p.rating < 400 || p.rating >= 3000) return best;
+      return !best || Math.abs(p.rating - target) < Math.abs(best.rating - target) ? p : best;
+    }, null);
+    return closest ? RANGES.findIndex(([lo, hi]) => closest.rating >= lo && closest.rating < hi) : 1;
+  });
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [phase, setPhase] = useState<'setup' | 'run'>('setup');
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
@@ -486,12 +504,14 @@ function Custom({ all }: { all: Puzzle[] }) {
   if (phase === 'setup') {
     return (
       <div className="flex flex-col gap-6 max-w-[820px]">
+        <BackLink to={params.get('from') === 'progress' ? '/progress' : '/puzzles'}
+          label={params.get('from') === 'progress' ? t.nav.progress : t.puzzles.title} />
         <h1 className="h1">{t.puzzles.custom}</h1>
         <Card className="flex flex-col gap-6">
           <div>
             <div className="label text-muted mb-3">{t.puzzles.customThemes}</div>
             <div className="flex flex-wrap gap-2">
-              {CUSTOM_THEMES.map((th) => (
+              {choices.map((th) => (
                 <Pill key={th} on={themes.includes(th)} onClick={() => setThemes((xs) => xs.includes(th) ? xs.filter((x) => x !== th) : [...xs, th])}>{THEME_LABELS[th]}</Pill>
               ))}
             </div>
@@ -516,7 +536,8 @@ function Custom({ all }: { all: Puzzle[] }) {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
-        <div className="flex items-center justify-between gap-2">
+        <BackLink to="/puzzles" label={t.puzzles.title} />
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="label text-muted">{t.puzzles.custom}{puzzle ? ` · ${puzzle.rating}` : ''}</span>
           <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
         </div>
@@ -566,7 +587,10 @@ function OpeningPuzzles() {
   }, [puzzle, record]);
   const run = useRunner(puzzle, onFinish);
 
-  if (!pool || !puzzle) return <Card className="flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.puzzles.loading}</p></Card>;
+  if (!pool || !puzzle) return <Card className="flex flex-col gap-4">
+    <BackLink to="/learn/openings" label={t.nav.openings} />
+    <p>{pool?.length === 0 ? t.puzzles.noneFound : t.puzzles.loading}</p>
+  </Card>;
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">

@@ -16,6 +16,8 @@ const MATE_CP = 1000;
 
 // The single-threaded build: in testing the multi-threaded one was several times slower in the browser.
 const WORKER_URL = '/stockfish/stockfish-19-lite-single.js';
+export const ENGINE_NAME = 'Stockfish 19 Lite';
+export const ANALYSIS_DEPTH = 14;
 
 /** Time caps (ms) so a search never stalls the UI: depth is the target, time the ceiling. */
 const TIME_CAP: Record<number, number> = { 12: 1200, 14: 2000, 16: 3000 };

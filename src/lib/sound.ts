@@ -1,8 +1,6 @@
 // Chess sounds via the Web Audio API.
 // Piece moves use a recorded muted wooden move (public/sounds/move.mp3), varied in pitch and
-// layered for captures and castling. Check and checkmate play the user's own samples
-// (public/sounds/check.mp3, their soft-bite-check.mp3, and checkmate.mp3, their soft-chess-checkmate.mp3)
-// with the move knock under them, so the piece still lands. Until a sample loads, a synthesized knock stands in: a short
+// layered for captures and castling. Until it loads, a synthesized knock stands in: a short
 // band-passed noise burst over a quick low "body" tone. Feedback sounds are woodblock taps.
 // Puzzle reactions use the cue from the user's Tempo-Reactions kit (lib/reactions.ts), which the
 // user asked for by name: a wood contact with a short interval on top.
@@ -26,8 +24,6 @@ class SoundManager {
   private out: AudioNode | null = null;
   private noise: AudioBuffer | null = null;
   private sample: AudioBuffer | null = null;
-  private checkSample: AudioBuffer | null = null;
-  private mateSample: AudioBuffer | null = null;
   public enabled = true;
   private cues = new Map<CueKind, AudioBuffer>();
   private cueData = new Map<CueKind, Float32Array>();
@@ -36,14 +32,11 @@ class SoundManager {
     // Decode the move sample up front (an offline context needs no user gesture),
     // so even the first move of a session uses it.
     if (typeof window === 'undefined' || typeof OfflineAudioContext === 'undefined') return;
-    const load = (url: string, set: (b: AudioBuffer) => void) => fetch(url)
+    fetch('/sounds/move.mp3')
       .then((r) => r.arrayBuffer())
       .then((data) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(data))
-      .then(set)
-      .catch(() => { /* keep the synthesized sound */ });
-    load('/sounds/move.mp3', (b) => { this.sample = b; });
-    load('/sounds/check.mp3', (b) => { this.checkSample = b; });
-    load('/sounds/checkmate.mp3', (b) => { this.mateSample = b; });
+      .then((b) => { this.sample = b; })
+      .catch(() => { /* keep the synthesized knock */ });
   }
 
   private getContext(): AudioContext | null {
@@ -149,16 +142,11 @@ class SoundManager {
 
   /** The move sample; `rate` shifts its pitch, with a little random variation. Returns false if not loaded yet. */
   private thud(rate = 1, gain = 1, delay = 0): boolean {
-    return this.playSample(this.sample, rate * (1 + (Math.random() - 0.5) * 0.06), gain, delay);
-  }
-
-  /** Plays a decoded sample. Returns false if it has not loaded yet. */
-  private playSample(buffer: AudioBuffer | null, rate = 1, gain = 1, delay = 0): boolean {
     const ctx = this.getContext();
-    if (!ctx || !this.out || !buffer) return false;
+    if (!ctx || !this.out || !this.sample) return false;
     const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = rate;
+    src.buffer = this.sample;
+    src.playbackRate.value = rate * (1 + (Math.random() - 0.5) * 0.06);
     const g = ctx.createGain();
     g.gain.value = gain;
     src.connect(g).connect(this.out);
@@ -185,17 +173,9 @@ class SoundManager {
   }
 
   playCheck() {
-    // The piece lands, with the check sample on top (both recorded about 14 dB apart, hence the gains).
+    // The piece lands, then a woodblock tap on top.
     if (!this.thud(1.06, 2.7)) this.knock({ freq: 2400, gain: 0.6, decay: 0.05, body: 230, bodyGain: 0.28 });
-    if (!this.playSample(this.checkSample, 1, 5)) this.woodTap(1180, 0.05, 0.4);
-  }
-
-  /** The mating move. Its sample ends in two knocks of its own, so it also stands for the game's end. */
-  playCheckmate() {
-    if (!this.thud(1.06, 2.7)) this.knock({ freq: 2400, gain: 0.6, decay: 0.05, body: 230, bodyGain: 0.28 });
-    if (this.playSample(this.mateSample, 1, 4.6)) return;
     this.woodTap(1180, 0.05, 0.4);
-    this.playGameEnd(0.2);
   }
 
   playPromote() {
@@ -254,11 +234,11 @@ class SoundManager {
     src.start();
   }
 
-  playGameEnd(delay = 0) {
-    this.woodTap(659, delay, 0.36);
-    this.woodTap(784, delay + 0.14, 0.38);
-    this.woodTap(988, delay + 0.28, 0.4);
-    this.knock({ freq: 1200, gain: 0.45, decay: 0.08, body: 160, bodyGain: 0.3, delay: delay + 0.46 });
+  playGameEnd() {
+    this.woodTap(659, 0, 0.36);
+    this.woodTap(784, 0.14, 0.38);
+    this.woodTap(988, 0.28, 0.4);
+    this.knock({ freq: 1200, gain: 0.45, decay: 0.08, body: 160, bodyGain: 0.3, delay: 0.46 });
   }
 }
 
@@ -267,8 +247,7 @@ export const sound = new SoundManager();
 /** Play the right knock for a chess.js move. */
 export function playMoveSound(m: { san: string; flags: string } | null | undefined) {
   if (!m) return;
-  if (m.san.includes("#")) sound.playCheckmate();
-  else if (m.san.includes("+")) sound.playCheck();
+  if (m.san.includes("+") || m.san.includes("#")) sound.playCheck();
   else if (m.flags.includes("p")) sound.playPromote();
   else if (m.flags.includes("k") || m.flags.includes("q")) sound.playCastle();
   else if (m.flags.includes("c") || m.flags.includes("e")) sound.playCapture();

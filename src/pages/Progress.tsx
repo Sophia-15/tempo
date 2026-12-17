@@ -1,3 +1,4 @@
+import PuzzleThemeChart from '../components/PuzzleThemeChart';
 import { useMemo, useState } from 'react';
 import { Card, Tico, TintCard } from '../components/ui';
 import { t } from '../content/strings';
@@ -56,10 +57,12 @@ export default function Progress() {
         <RatingChart points={hist.filter((h) => new Date(h.date).getTime() >= Date.now() - 92 * 86400000)} />
       </Card>
 
+      <PuzzleThemeChart from="progress" />
+
       <Card>
         <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
           <h2 className="h2">{t.progress.awards}</h2>
-          <div className="flex gap-2" role="tablist">
+          <div className="flex gap-2 max-sm:w-full max-sm:[&>.pill]:flex-1 max-sm:[&>.pill]:!px-2 max-sm:[&>.pill]:!whitespace-normal" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'achievement'} className={`pill ${tab === 'achievement' ? 'on' : ''}`} onClick={() => setTab('achievement')}>{t.progress.achievements}</button>
             <button type="button" role="tab" aria-selected={tab === 'opening'} className={`pill ${tab === 'opening' ? 'on' : ''}`} onClick={() => setTab('opening')}>{t.progress.openingsPlayed}</button>
           </div>
@@ -73,7 +76,7 @@ export default function Progress() {
                 aria-label={`${a.label}${a.earnedAt ? t.progress.earned : t.progress.notEarned}`}>
                 <span className="w-14 h-14 rounded-full flex items-center justify-center text-white font-extrabold" aria-hidden
                   style={{ background: a.earnedAt ? a.color : 'var(--line)', color: a.earnedAt ? '#fff' : 'var(--muted)', fontFamily: 'var(--font-display)', fontSize: a.mark.length > 3 ? 15 : 20 }}>{a.mark}</span>
-                <span className="text-[14px] font-extrabold leading-tight" style={{ color: a.earnedAt ? 'var(--ink)' : 'var(--muted)' }}>{a.label}</span>
+                <span className="text-[14px] font-extrabold leading-tight [overflow-wrap:anywhere]" style={{ color: a.earnedAt ? 'var(--ink)' : 'var(--muted)' }}>{a.label}</span>
               </li>
             ))}
           </ul>

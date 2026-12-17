@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, Zap, SlidersHorizontal } from 'lucide-react';
-import { Card, Pill, PrimaryButton, Tico, TintCard } from '../components/ui';
+import { Card, Pill, PrimaryButton, Tico } from '../components/ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { tierPosition, LEVELS_PER_TIER } from '../lib/points';
-import { THEME_LABELS, themeStats } from '../lib/puzzles';
+import PuzzleThemeChart from '../components/PuzzleThemeChart';
 import type { Difficulty } from '../lib/types';
 import { isProvisional } from '../lib/puzzleRating';
 
@@ -16,9 +16,6 @@ export default function Puzzles() {
   const rated = attempts.filter((a) => a.mode === 'rated');
   const pct = rated.length ? Math.round((rated.filter((a) => a.solved && !a.usedHint).length / rated.length) * 100) : null;
   const pos = tierPosition(player.puzzlePoints);
-  const stats = themeStats(attempts);
-  const weakest = stats[0];
-  const best = stats.length > 1 ? stats[stats.length - 1] : null;
   const setDiff = (d: Difficulty) => updatePlayer((p) => ({ ...p, settings: { ...p.settings, difficulty: d } }));
 
   const blockStart = pos.level <= 10 ? 1 : 11;
@@ -30,7 +27,7 @@ export default function Puzzles() {
 
       <Card className="flex items-center gap-6 flex-wrap">
         <Tico mood="think" size={110} />
-        <div className="flex-1 min-w-[240px] flex flex-col gap-3">
+        <div className="flex-1 min-w-0 basis-[240px] flex flex-col gap-3">
           <div className="flex items-baseline gap-3 flex-wrap">
             <span className="big-num text-[64px]">{player.puzzle.value}{isProvisional(player.puzzle) ? '?' : ''}</span>
             <span className="text-[17px] text-muted">{t.puzzles.ratingLine(pct)}</span>
@@ -41,7 +38,7 @@ export default function Puzzles() {
             ))}
           </div>
         </div>
-        <PrimaryButton color="coral" to="/puzzles/rated" className="!min-h-[68px] !px-10 !text-[24px]">{t.common.start}</PrimaryButton>
+        <PrimaryButton color="coral" to="/puzzles/rated" className="!min-h-[60px] !px-8 !text-[22px]">{t.common.start}</PrimaryButton>
       </Card>
 
       <div className="grid grid-cols-1 min-[800px]:grid-cols-3 gap-4">
@@ -75,19 +72,7 @@ export default function Puzzles() {
         </div>
       </Card>
 
-      <TintCard tint="var(--coral-tint)" className="flex items-center gap-5 flex-wrap">
-        <Tico mood="think" size={64} />
-        <div className="flex-1 min-w-[220px]">
-          <div className="label" style={{ color: 'var(--coral-text)' }}>{t.puzzles.focus}</div>
-          {weakest ? (
-            <>
-              <h2 className="h2 !text-[24px]">{t.puzzles.focusLine(THEME_LABELS[weakest.theme], weakest.pct)}</h2>
-              {best && <p className="text-[16px] mt-1">{t.puzzles.focusSub(THEME_LABELS[best.theme], best.pct)}</p>}
-            </>
-          ) : <p className="text-[17px] mt-1">{t.puzzles.focusEmpty}</p>}
-        </div>
-        {weakest && <PrimaryButton color="ink" small to={`/puzzles/custom?theme=${weakest.theme}`}>{t.puzzles.practise(THEME_LABELS[weakest.theme])}</PrimaryButton>}
-      </TintCard>
+      <PuzzleThemeChart from="puzzles" />
       <p className="text-[14px] text-muted">{t.puzzles.credit}</p>
     </div>
   );

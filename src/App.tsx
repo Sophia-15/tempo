@@ -15,9 +15,7 @@ const loaders = {
   Review: () => import('./pages/Review'),
   Puzzles: () => import('./pages/Puzzles'),
   PuzzleSolve: () => import('./pages/PuzzleSolve'),
-  Learn: () => import('./pages/Learn'),
   Openings: () => import('./pages/Openings'),
-  Scenarios: () => import('./pages/Scenarios'),
   Characters: () => import('./pages/Characters'),
   Progress: () => import('./pages/Progress'),
   Settings: () => import('./pages/Settings'),
@@ -37,9 +35,7 @@ const Play = screen(loaders.Play);
 const Review = screen(loaders.Review);
 const Puzzles = screen(loaders.Puzzles);
 const PuzzleSolve = screen(loaders.PuzzleSolve);
-const Learn = screen(loaders.Learn);
 const Openings = screen(loaders.Openings);
-const Scenarios = screen(loaders.Scenarios);
 const Characters = screen(loaders.Characters);
 const Progress = screen(loaders.Progress);
 const Settings = screen(loaders.Settings);
@@ -118,9 +114,8 @@ export default function App() {
         <Route path="/review/:gameId" element={<Review />} />
         <Route path="/puzzles" element={<Puzzles />} />
         <Route path="/puzzles/:mode" element={<PuzzleSolve />} />
-        <Route path="/learn" element={<Learn />} />
+        <Route path="/learn" element={<Navigate to="/learn/openings" replace />} />
         <Route path="/learn/openings" element={<Openings />} />
-        <Route path="/learn/scenarios" element={<Scenarios />} />
         <Route path="/learn/endgames" element={<Endgames />} />
         <Route path="/learn/analysis" element={<Analysis />} />
         <Route path="/characters" element={<Characters />} />

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import type { MoveRating } from '../lib/types';
-import { RATING_META } from '../lib/ratingMeta';
+import RatingBadge from './RatingBadge';
 import { OTTO } from '../content/characters';
 import { t } from '../content/strings';
 
@@ -32,7 +32,7 @@ export function TintCard({ tint, className = '', children, style, ...rest }: Rea
   return <div className={`tint-card ${className}`} style={{ background: tint, ...style }} {...rest}>{children}</div>;
 }
 
-export function ProgressBar({ value, color = 'var(--cobalt)', track, className = '' }: { value: number; color?: string; track?: string; className?: string }) {
+export function ProgressBar({ value, color = 'var(--good)', track, className = '' }: { value: number; color?: string; track?: string; className?: string }) {
   return (
     <div className={`progress ${className}`} style={track ? { background: track } : undefined} role="progressbar" aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
       <span style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%`, background: color }} />
@@ -72,17 +72,6 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
-export function RatingIcon({ rating, size = 24 }: { rating: MoveRating; size?: number }) {
-  const m = RATING_META[rating];
-  const len = m.icon.length;
-  return (
-    <span className="rate-ico" title={m.label} aria-label={m.label} role="img"
-      style={{ width: size, height: size, background: m.color, color: m.fg, fontSize: size * (len > 1 ? 0.5 : m.icon === '\u2605' ? 0.72 : 0.62) }}>
-      {m.icon}
-    </span>
-  );
-}
-
 /** Speech bubble next to an avatar. */
 export function CoachBubble({
   avatar = OTTO.avatar, avatarNode, alt = t.a11y.otto, tint = 'var(--coral-tint)', size = 52, header, children, className = '',
@@ -99,7 +88,7 @@ export function CoachBubble({
       <div className="bubble flex-1 min-w-0" style={{ background: tint }}>
         {header && (
           <div className="flex items-center gap-2.5 mb-1.5 flex-wrap">
-            {header.rating && <RatingIcon rating={header.rating} size={28} />}
+            {header.rating && <RatingBadge rating={header.rating} size={28} />}
             <span className="font-display text-[20px] font-extrabold leading-tight" style={{ fontFamily: 'var(--font-display)' }}>{header.title}</span>
             {header.chip && <span className="ml-auto">{header.chip}</span>}
           </div>
@@ -122,14 +111,14 @@ export function EvalChip({ cp, mate }: { cp?: number; mate?: number | null }) {
 }
 
 export function PlayerBar({
-  avatar, initial, name, rating, sub, clock, mine, active, right,
+  avatar, name, rating, sub, clock, mine, active, right,
 }: {
-  avatar?: string; initial?: string; name: string; rating?: number | string; sub?: string;
+  avatar?: string; name: string; rating?: number | string; sub?: string;
   clock?: string | null; mine?: boolean; active?: boolean; right?: React.ReactNode;
 }) {
   return (
     <div className="player-bar flex items-center gap-3 min-h-[60px]">
-      <span className="pb-av shrink-0 flex">{avatar ? <CharacterAvatar src={avatar} alt="" size={52} /> : <UserAvatar initial={initial ?? 'Y'} size={52} />}</span>
+      <span className="pb-av shrink-0 flex"><PlayerAvatar name={name} avatar={avatar} /></span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="font-extrabold text-[18px] truncate">{name}</span>
@@ -139,7 +128,7 @@ export function PlayerBar({
       </div>
       {right}
       {clock != null && (
-        <div className="pb-clock mono text-[22px] px-4 py-2 rounded-[8px] min-w-[96px] text-center transition-colors"
+        <div className="pb-clock num tracking-[0.01em] text-[22px] px-4 py-2 rounded-[8px] min-w-[96px] text-center transition-colors"
           style={mine
             ? { background: 'var(--ink)', color: 'var(--on-ink)', opacity: active ? 1 : 0.75 }
             : { background: 'var(--card)', color: 'var(--ink)', border: '2px solid var(--line)', opacity: active ? 1 : 0.75 }}
@@ -151,10 +140,12 @@ export function PlayerBar({
   );
 }
 
-export function UserAvatar({ initial, size = 44 }: { initial: string; size?: number }) {
+export function PlayerAvatar({ name, avatar, size = 52 }: { name: string; avatar?: string; size?: number }) {
+  if (avatar) return <CharacterAvatar src={avatar} size={size} />;
+  const initial = Array.from(name.trim())[0] ?? '?';
   return (
-    <span className="rounded-full flex items-center justify-center text-white font-extrabold shrink-0"
-      style={{ width: size, height: size, background: 'var(--cobalt)', fontSize: size * 0.42, fontFamily: 'var(--font-display)' }} aria-hidden>
+    <span className="rounded-full flex items-center justify-center font-extrabold shrink-0 bg-cobalt text-white"
+      style={{ width: size, height: size, fontSize: size * 0.42, fontFamily: 'var(--font-display)' }} aria-hidden>
       {initial.toUpperCase()}
     </span>
   );

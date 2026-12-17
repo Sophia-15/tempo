@@ -10,6 +10,9 @@ const FEM = (p: PieceSymbol) => p === 'r' || p === 'q';
 const THE = (p: PieceSymbol) => `${FEM(p) ? 'a' : 'o'} ${NAME[p]}`;
 /** "pelo cavalo", "pela torre". */
 const BY = (p: PieceSymbol) => `${FEM(p) ? 'pela' : 'pelo'} ${NAME[p]}`;
+/** "seu cavalo" / "sua dama" (player's) or "meu cavalo" / "minha dama" (bot's). */
+const OWN = (p: PieceSymbol, isPlayer: boolean) => `${isPlayer ? (FEM(p) ? 'sua' : 'seu') : (FEM(p) ? 'minha' : 'meu')} ${NAME[p]}`;
+const IN_OWN = (p: PieceSymbol, isPlayer: boolean) => `${FEM(p) ? 'na' : 'no'} ${OWN(p, isPlayer)}`;
 const PLURAL: Record<PieceSymbol, string> = { p: 'os peões', n: 'os cavalos', b: 'os bispos', r: 'as torres', q: 'as damas', k: 'os reis' };
 const SIDE = { w: 'Brancas', b: 'Pretas' } as const;
 const WHO = { w: 'As brancas', b: 'As pretas' } as const;
@@ -24,7 +27,7 @@ export const strings: Strings = {
   nav: {
     home: 'Início', play: 'Jogar', puzzles: 'Problemas', learn: 'Aprender', progress: 'Progresso',
     playCharacter: 'Jogar com um personagem', characters: 'Personagens', review: 'Análise de partida',
-    lessons: 'Lições', openings: 'Aberturas', scenarios: 'Cenários',
+    lessons: 'Lições', openings: 'Aberturas', endgames: 'Finais', analysis: 'Tabuleiro de análise',
     overview: 'Visão geral', settings: 'Configurações',
     menu: 'Abrir menu', close: 'Fechar menu',
   },
@@ -82,22 +85,82 @@ export const strings: Strings = {
     thinking: 'Pensando…',
     reviewGame: 'Analisar partida', again: 'Jogar de novo',
     youWon: 'Você venceu!', youLost: 'Você perdeu', draw: 'Empate',
+    stalemate: 'Afogamento!', stalemateLabel: 'Afogamento',
+    stalemateExplain: (opp) =>
+      opp
+        ? `${opp} não tem nenhum lance legal e o rei não está em xeque, por isso a partida termina empatada.`
+        : 'Você não tem nenhum lance legal e seu rei não está em xeque, por isso a partida termina empatada.',
+    stalemateCoach: (opp) =>
+      opp
+        ? `Afogamento! ${opp} não está em xeque, mas não tem nenhum lance legal. Isso é empate automático.`
+        : 'Afogamento! Você não está em xeque, mas não tem nenhum lance legal. Isso é empate automático.',
+    viewBoard: 'Ver o tabuleiro',
     reason: { mate: 'por xeque-mate', resign: 'por abandono', time: 'no tempo', stalemate: 'por afogamento', draw: 'por acordo', unfinished: 'não terminada' },
     ratingChange: (d) => `${d >= 0 ? '+' : ''}${d} de rating`,
     confirmResign: 'Abandonar esta partida?',
     practice: 'Posição de treino, sem rating',
+    liveReview: 'Análise ao vivo', liveBadges: 'Ícones', liveTips: 'Dicas', liveEvalBar: 'Barra',
+    tapMoveHint: 'Toque em um lance para saber o porquê.',
+    bestWas: (san) => `Melhor: ${san}`,
+    whyBad: {
+      stalemate: 'Isso afoga a posição, transformando uma vitória em empate.',
+      mateIn1: (ref) => `Isso leva direto a xeque-mate com ${ref}.`,
+      mateIn: (n, ref) => `Isso permite mate forçado em ${n}, começando com ${ref}.`,
+      missedMate1: (best, isPlayer) => `${isPlayer ? 'Você deixou' : 'Deixei'} passar xeque-mate em um com ${best}!`,
+      missedMate: (n, best, isPlayer) => `${isPlayer ? 'Você deixou' : 'Deixei'} passar um mate forçado em ${n}, começando com ${best}.`,
+      badCapture: (piece, sq, ref, isPlayer) =>
+        `Capturar em ${sq} perde ${OWN(piece, isPlayer)} para ${ref}.`,
+      hangingMoved: (piece, sq, ref, isPlayer) =>
+        `Isso deixa ${OWN(piece, isPlayer)} em ${sq} solt${FEM(piece) ? 'a' : 'o'}, e ${ref} pode capturar.`,
+      badTrade: (piece, sq, ref, isPlayer) =>
+        `Isso coloca ${OWN(piece, isPlayer)} em ${sq} numa troca ruim. ${ref} ganha material.`,
+      droppedDefender: (from, piece, sq, ref, isPlayer) =>
+        `Sair de ${from} deixa ${OWN(piece, isPlayer)} em ${sq} sem defesa, e ${ref} captura.`,
+      leftHanging: (piece, sq, ref, isPlayer) =>
+        `Isso deixa ${OWN(piece, isPlayer)} em ${sq} sem defesa, e ${ref} ganha.`,
+      underAttack: (piece, sq, ref, isPlayer) =>
+        `${OWN(piece, isPlayer)[0].toUpperCase()}${OWN(piece, isPlayer).slice(1)} em ${sq} estava atacad${FEM(piece) ? 'a' : 'o'}, e ${ref} ganha.`,
+      allowsFork: (ref, t1, t2, isPlayer) =>
+        `Isso permite um garfo com ${ref}, atacando ${OWN(t1, isPlayer)} e ${OWN(t2, isPlayer)} ao mesmo tempo.`,
+      allowsPin: (ref, a, sq, b, isPlayer) =>
+        `Isso permite ${ref}, cravando ${OWN(a, isPlayer)} em ${sq} ${IN_OWN(b, isPlayer)}.`,
+      allowsSkewer: (ref, a, b, isPlayer) =>
+        `Isso permite ${ref}, dando um espeto ${IN_OWN(a, isPlayer)} e ${IN_OWN(b, isPlayer)}.`,
+      checkWins: (ref) => `Isso leva o xeque ${ref} e acaba perdendo material.`,
+      kingExposed: (ref) => `Isso deixa o rei exposto a ${ref}.`,
+      attackWins: (ref, target, sq, isPlayer) =>
+        `Isso deixa ${ref} atacar ${OWN(target, isPlayer)} em ${sq} e ganhar material.`,
+      losesMaterial: (ref) => `Depois de ${ref}, acaba perdendo material.`,
+      missedCapture: (best, captured, sq, isPlayer) =>
+        `${isPlayer ? 'Você deixou' : 'Deixei'} passar ${best}, que ganhava ${THE(captured)} em ${sq}.`,
+      missedFork: (best, t1, t2, isPlayer) =>
+        `${isPlayer ? 'Você deixou' : 'Deixei'} passar um garfo com ${best}, atacando ${THE(t1)} e ${THE(t2)}.`,
+      missedPin: (best, a, b, isPlayer) =>
+        `${isPlayer ? 'Você deixou' : 'Deixei'} passar ${best}, cravando ${THE(a)} contra ${THE(b)}.`,
+      dropsPawn: (sq, ref) => `Isso entrega o peão em ${sq} para ${ref}.`,
+      strongerBecause: (best, reason) => `${best} era mais forte: ${lower(reason)}.`,
+      letsReply: (ref) => `Isso deixa ${ref} tomar a vantagem.`,
+      betterWas: (best) => `${best} era melhor.`,
+      solidMove: (san, why) => (why ? `${san}: ${why}` : `${san} foi uma boa escolha aqui.`),
+    },
   },
   review: {
     startReview: 'Começar análise', analysing: (p) => `O Otto está estudando a partida… ${p}%`,
     accuracy: 'precisão', showBest: 'Mostrar melhor', hideBest: 'Esconder melhor', next: 'Próximo', finish: 'Concluir',
+    equal: 'Igual', filters: 'Filtros', breakdown: 'Avaliações dos lances',
+    performance: 'Rating da partida',
+    performanceHint: 'O Tempo estima a força de cada jogador pela qualidade dos lances nesta partida. São necessários cinco lances por jogador, excluindo teoria de abertura e lances forçados. A estimativa não altera seu rating.',
     summary: 'Resumo', prev: 'Momento anterior', nextM: 'Próximo momento', last: 'Último momento',
+    play: 'Reproduzir', pause: 'Pausar', pauseOnMoments: 'Pausar nos momentos-chave', keyMoment: 'Momento-chave',
+    moveOf: (i, n) => `Lance ${i} de ${n}`,
+    firstMove: 'Primeiro lance', prevMove: 'Lance anterior', nextMove: 'Próximo lance', lastMove: 'Último lance',
     counts: ['Brilhante', 'Ótimo', 'Melhor', 'Teórico', 'Erro', 'Capivarada'],
     notFound: 'Não foi possível encontrar essa partida.',
     pick: 'Escolha uma partida para analisar',
     noGames: 'Nenhuma partida para analisar ainda. Jogue com um personagem primeiro!',
     moment: (i, n) => `Momento ${i} de ${n}`,
-    import: 'Importar PGN',
-    importTitle: 'Importar uma partida',
+    import: 'Importar partidas',
+    importTitle: 'Importar partidas',
     importSub: 'Cole um PGN do chess.com, do Lichess ou de qualquer lugar, ou envie um arquivo .pgn.',
     upload: 'Enviar .pgn',
     paste: 'PGN',
@@ -113,7 +176,7 @@ export const strings: Strings = {
     resultShort: { won: 'Vitória', draw: 'Empate', lost: 'Derrota' },
     story: (o) => {
       let s = o.open ? `Uma partida não terminada contra ${o.opp}, com ${moves(o.n)}.`
-        : o.draw ? `Um empate com ${o.opp} depois de ${moves(o.n)}.`
+        : o.draw ? `Um empate ${o.how} com ${o.opp} depois de ${moves(o.n)}.`
         : o.won ? `Huu! Você venceu ${o.opp} ${o.how} em ${moves(o.n)}.`
         : `${o.opp} venceu ${o.how} depois de ${moves(o.n)}.`;
       if (o.brilliant) s += ` O seu ${o.brilliant} foi brilhante.`;
@@ -128,6 +191,15 @@ export const strings: Strings = {
   } as Record<MoveRating, string>,
   coach: (m) => {
     if (m.san.includes('#')) return { title: `${m.san} é xeque-mate`, text: m.isPlayer ? 'Fim de jogo, e bem jogado. O rei não tem para onde ir.' : 'Fim de jogo. Volte aos lances anteriores para ver onde a rede se fechou.' };
+    if (m.stalemate) {
+      const threw = (m.rating === 'blunder' || m.rating === 'mistake' || m.rating === 'miss') && m.bestSan !== m.san;
+      return {
+        title: `${m.san} é afogamento`,
+        text: threw
+          ? `Afogamento! O outro lado não está em xeque, mas não tem nenhum lance legal, transformando uma partida ganha em empate. ${m.bestSan} mantinha a vitória.`
+          : 'Afogamento! O outro lado não está em xeque, mas não tem nenhum lance legal, e a partida termina empatada.',
+      };
+    }
     switch (m.rating) {
       case 'book': return { title: `${m.san} é teoria`, text: `${m.mv} é teoria de abertura conhecida. Bom saber!` };
       case 'forced': return { title: `${m.san} era forçado`, text: 'Era o único lance legal.' };
@@ -163,6 +235,14 @@ export const strings: Strings = {
     },
   },
   puzzles: {
+    themeChart: 'Resultados por tema', strength: 'Ponto forte',
+    themeHint: 'Acertos sem dicas em todos os modos. Clique em qualquer ponto ou linha para treinar.',
+    themeEmpty: 'Resolva problemas para ver seus pontos fortes e os temas que precisam de treino.',
+    themeRadarNeed: 'Resolva problemas em 3 ou mais temas para liberar o gráfico radar.',
+    themeAvg: (pct: number) => `Média ${pct}%`,
+    themeInspect: 'Passe o mouse em um ponto',
+    themeLegend: { strong: 'Forte (75%+)', steady: 'Médio (50–74%)', focus: 'Treinar (<50%)', few: 'Menos de 4' },
+    allThemes: 'Mostrar todos os temas', lessThemes: 'Mostrar menos temas',
     title: 'Problemas',
     ratingLine: (pct) => `rating de problemas${pct === null ? '' : ` · ${pct}% resolvidos`}`,
     diff: { standard: 'Normal', hard: 'Difícil', extra: 'Muito difícil', random: 'Aleatório' },
@@ -228,14 +308,13 @@ export const strings: Strings = {
     min: (n) => `${n} min`,
     withTeacher: (name, level) => `com ${name} · ${level}`,
     tools: {
-      scenarios: ['Cenários', 'Posições reais com uma ideia para encontrar.'],
       endgames: ['Finais', 'Jogue finais importantes contra o motor.'],
       analysis: ['Tabuleiro de análise', 'Cole um PGN ou FEN, monte qualquer posição.'],
       openings: ['Aberturas', 'Seu repertório, treinado com repetição espaçada.'],
     },
     check: 'Teste', pageOf: (i, n) => `${i} / ${n}`,
     yourTurn: 'Sua vez. Faça o lance no tabuleiro.',
-    wellDone: 'Muito bem!', tryAgain: 'Não é esse. Tente de novo.',
+    good: 'Boa. Continue.', wellDone: 'Muito bem!', tryAgain: 'Não é esse. Tente de novo.',
     courseDone: 'Curso concluído!', backToLearn: 'Voltar para Aprender', nextCourse: 'Próximo curso',
   },
   openings: {
@@ -315,17 +394,6 @@ export const strings: Strings = {
       it: (text) => text,
     },
   },
-  scenarios: {
-    title: 'Cenários',
-    solved: (a, b) => `${a} / ${b} resolvidos`,
-    youPlay: (side) => `Você joga com as ${side.toLowerCase()}`,
-    start: 'Sua vez! Procure um lance forçante.',
-    good: 'Boa. Continue.',
-    wrong: 'Quase. Recomece e olhe de novo.',
-    done: 'Xeque-mate!', solvedIt: 'Resolvido!',
-    next: 'Próximo cenário',
-    sets: { traps: 'Armadilhas de abertura', tactics: 'Tática', mates: 'Xeque-mates', endgames: 'Finais', defence: 'Defesa' },
-  },
   characters: {
     title: 'Conheça seus adversários',
     sub: 'Oito personagens, oito níveis. Cada um joga, e fala, do seu jeito.',
@@ -359,8 +427,12 @@ export const strings: Strings = {
     beat: (name: string) => `Venceu ${name}`,
   },
   analysis: {
+    targetDepth: 'Profundidade alvo',
+    position: 'Carregar posição', moves: 'Lances', white: 'Brancas jogam', black: 'Pretas jogam',
+    hint: 'Faça um lance ou carregue uma posição para explorar uma linha.', thinking: 'Avaliando…', unavailable: 'Motor indisponível',
     title: 'Tabuleiro de análise', paste: 'Cole um PGN ou FEN', load: 'Carregar', start: 'Posição inicial', flip: 'Girar tabuleiro',
     invalid: 'Isso não parece um PGN nem um FEN.', engine: 'Motor', best: 'Melhor linha',
+    stalemate: 'Afogamento · Empate (1/2-1/2)', checkmate: 'Xeque-mate',
   },
   endgames: {
     title: 'Finais', sub: 'Finais importantes para jogar contra o motor.', play: 'Jogar',
@@ -374,8 +446,8 @@ export const strings: Strings = {
   },
   a11y: {
     board: 'Tabuleiro de xadrez', mainNav: 'Principal', menu: 'Menu', home: 'Início do Tempo', prevMove: 'Lance anterior', nextMove: 'Próximo lance',
-    opponent: 'Adversário', difficulty: 'Dificuldade', time: 'Tempo', timeLeft: 'Tempo restante', scenarioSets: 'Grupos de cenários',
-    evaluation: 'Avaliação', evalGraph: 'Avaliação ao longo da partida', choosePiece: 'Escolha uma peça', checkmate: 'Xeque-mate',
+    opponent: 'Adversário', difficulty: 'Dificuldade', time: 'Tempo', timeLeft: 'Tempo restante',
+    evaluation: 'Avaliação', evalGraph: 'Avaliação ao longo da partida', choosePiece: 'Escolha uma peça', checkmate: 'Xeque-mate', stalemate: 'Afogamento',
     evalText: (pct, score) => `Brancas com ${pct}% de chance de vencer, ${score}`,
     pieceAlt: (color, p) => { const s = `${NAME[p]} ${colorOf(color, p)}`; return s[0].toUpperCase() + s.slice(1); },
     promoteTo: (p) => `Promover a ${NAME[p]}`,
@@ -386,13 +458,18 @@ export const strings: Strings = {
     keys: 'Use as setas para mover o foco e Enter para pegar e soltar uma peça.',
     tico: { hi: 'Tico dando oi', cheer: 'Tico comemorando', think: 'Tico pensando', oops: 'Tico dizendo opa', time: 'Tico fazendo tique-taque' },
     otto: 'Otto, a coruja', noMoves: 'Nenhum lance ainda.', keyPosition: (name) => `${name}: posição-chave`,
-    boards: { analysis: 'Tabuleiro de análise', lesson: 'Tabuleiro da lição', training: 'Tabuleiro de treino', puzzle: 'Tabuleiro do problema', daily: 'Problema do dia', dailyPos: 'Posição do problema do dia', rush: 'Tabuleiro da corrida', scenario: 'Tabuleiro do cenário', preview: 'Prévia do tabuleiro' },
+    boards: { analysis: 'Tabuleiro de análise', lesson: 'Tabuleiro da lição', training: 'Tabuleiro de treino', puzzle: 'Tabuleiro do problema', daily: 'Problema do dia', dailyPos: 'Posição do problema do dia', rush: 'Tabuleiro da corrida', preview: 'Prévia do tabuleiro' },
   },
   language: { en: 'English', pt: 'Português' },
   languageRegion: { en: 'United States', pt: 'Brasil' },
   settings: {
     title: 'Configurações',
     profile: 'Perfil',
+    chessUser: 'Usuário do Chess.com', chessSetup: 'Definir usuário nas configurações', chessEdit: 'Alterar nas configurações',
+    chessHint: 'Usado para importar partidas públicas para análise. Não precisa de senha.',
+    chessSave: 'Salvar', chessSaved: 'Usuário salvo.', chessForget: 'Esquecer usuário',
+    chessRemoved: 'Usuário removido. As partidas importadas continuam disponíveis.',
+    chessInvalid: 'Use apenas letras, números, hífens e sublinhados.', chessError: 'Não foi possível acessar o armazenamento do navegador.',
     languageSub: 'O app recarrega no idioma escolhido.',
     pieces: 'Peças',
     faces: 'Carinhas', facesSub: 'Uma carinha em cada peça.',
@@ -403,6 +480,14 @@ export const strings: Strings = {
     puzzleFxSub: 'Um brilho na casa, um som e uma reação do Otto: festa no lance certo, careta no errado.',
     puzzleFxModes: { every: 'Todo lance', last: 'Só o último lance', off: 'Desligado' },
     puzzleFxTry: 'Toque no Otto para ver: lance certo, resolvido, lance errado.',
+    liveReview: 'Análise ao vivo',
+    liveReviewSub: 'Feedback do motor em tempo real enquanto você joga com os personagens.',
+    liveBadges: 'Ícones nos lances',
+    liveBadgesSub: 'Mostra os selos de avaliação (!!, ★, ?!, ?, ??) no tabuleiro e na lista de lances.',
+    liveTips: 'Dicas dos personagens',
+    liveTipsSub: 'Os personagens explicam por que um lance foi imprecisão, erro ou capivarada, com uma opção melhor.',
+    liveEvalBar: 'Barra de avaliação',
+    liveEvalBarSub: 'Mostra a barra de vantagem ao vivo ao lado do tabuleiro.',
     board: 'Tabuleiro',
     boards: { wood: 'Madeira', green: 'Verde', ocean: 'Oceano', slate: 'Ardósia', lilac: 'Lilás', coral: 'Coral' },
     theme: 'Tema do app',

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { House, Play, Puzzle, GraduationCap, ChartNoAxesColumn, Menu, Settings, X } from 'lucide-react';
-import { Logo, UserAvatar } from './ui';
+import { House, Play, Puzzle, GraduationCap, ChartNoAxesColumn, ChevronDown, Menu, Settings, X } from 'lucide-react';
+import { Logo, PlayerAvatar } from './ui';
 import ErrorBoundary from './ErrorBoundary';
 import { useStore } from '../lib/store';
 import { t } from '../content/strings';
@@ -12,27 +12,24 @@ const ITEMS: { id: Section; to: string; label: string; Icon: typeof House }[] = 
   { id: 'home', to: '/', label: t.nav.home, Icon: House },
   { id: 'play', to: '/play', label: t.nav.play, Icon: Play },
   { id: 'puzzles', to: '/puzzles', label: t.nav.puzzles, Icon: Puzzle },
-  { id: 'learn', to: '/learn', label: t.nav.learn, Icon: GraduationCap },
+  { id: 'learn', to: '/learn/openings', label: t.nav.learn, Icon: GraduationCap },
   { id: 'progress', to: '/progress', label: t.nav.progress, Icon: ChartNoAxesColumn },
 ];
 
 const SUB: Partial<Record<Section, { to: string; label: string; match: (p: string) => boolean }[]>> = {
-  play: [
-    { to: '/play', label: t.nav.playCharacter, match: (p) => p.startsWith('/play') },
-    { to: '/characters', label: t.nav.characters, match: (p) => p.startsWith('/characters') },
-    { to: '/review', label: t.nav.review, match: (p) => p.startsWith('/review') },
-  ],
   learn: [
-    { to: '/learn', label: t.learn.train, match: (p) => p === '/learn' || p.startsWith('/learn/endgames') || p.startsWith('/learn/analysis') },
     { to: '/learn/openings', label: t.nav.openings, match: (p) => p.startsWith('/learn/openings') },
-    { to: '/learn/scenarios', label: t.nav.scenarios, match: (p) => p.startsWith('/learn/scenarios') },
+    { to: '/review', label: t.nav.review, match: (p) => p.startsWith('/review') },
+    { to: '/learn/endgames', label: t.nav.endgames, match: (p) => p.startsWith('/learn/endgames') },
+    { to: '/learn/analysis', label: t.nav.analysis, match: (p) => p.startsWith('/learn/analysis') },
   ],
 };
 
 export function sectionOf(path: string): Section {
-  if (path.startsWith('/play') || path.startsWith('/characters') || path.startsWith('/review')) return 'play';
+  if (path.startsWith('/play')) return 'play';
+  if (path.startsWith('/characters')) return 'settings';
   if (path.startsWith('/puzzles')) return 'puzzles';
-  if (path.startsWith('/learn')) return 'learn';
+  if (path.startsWith('/learn') || path.startsWith('/review')) return 'learn';
   if (path.startsWith('/progress')) return 'progress';
   // Settings has its own button (the gear next to your name), not a place in the main list.
   if (path.startsWith('/settings')) return 'settings';
@@ -55,6 +52,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
               onMouseLeave={(e) => { if (!on) e.currentTarget.style.background = ''; }}>
               <Icon size={22} strokeWidth={2.4} aria-hidden />
               {label}
+              {SUB[id] && <ChevronDown size={18} strokeWidth={2.4} aria-hidden
+                className={`ml-auto shrink-0 transition-transform motion-reduce:transition-none ${on ? 'rotate-180' : ''}`} />}
             </Link>
             {on && SUB[id] && (
               <div className="ml-[26px] mt-1.5 mb-1 pl-3 flex flex-col gap-0.5" style={{ borderLeft: '2px solid var(--line)' }}>
@@ -82,7 +81,7 @@ function Me({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex items-center gap-1">
       <NavLink to="/progress" end onClick={onNavigate} className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 rounded-[10px] no-underline text-ink hover:bg-card-soft transition-colors">
-        <UserAvatar initial={name[0] ?? 'Y'} size={44} />
+        <PlayerAvatar name={name} size={44} />
         <span className="font-extrabold text-[17px] truncate">{name}</span>
       </NavLink>
       <NavLink to="/settings" onClick={onNavigate} aria-label={t.nav.settings} title={t.nav.settings}
@@ -106,7 +105,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop side menu */}
       <aside className="hidden min-[900px]:flex flex-col w-[240px] shrink-0 bg-card sticky top-0 h-screen px-4 py-7" style={{ borderRight: '2px solid var(--line)' }}>
         <Link to="/" className="px-2 mb-8 no-underline" aria-label={t.a11y.home}><Logo size={32} /></Link>
-        <NavList />
+        <div className="overflow-y-auto"><NavList /></div>
         <div className="mt-auto pt-4" style={{ borderTop: '2px solid var(--line)' }}><Me /></div>
       </aside>
 
@@ -119,7 +118,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </header>
       {open && (
         <div className="min-[900px]:hidden fixed inset-0 z-50" style={{ background: 'var(--scrim)' }} onClick={() => setOpen(false)}>
-          <div className="absolute top-0 inset-x-0 bg-card rounded-b-[12px] p-5 pb-6 fade-up" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t.a11y.menu}>
+          <div className="absolute top-0 inset-x-0 max-h-dvh overflow-y-auto bg-card rounded-b-[12px] p-5 pb-6 fade-up" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t.a11y.menu}>
             <div className="flex items-center justify-between mb-5">
               <Logo size={26} />
               <button type="button" className="btn2 !min-h-[48px] !px-3" aria-label={t.nav.close} onClick={() => setOpen(false)}><X size={24} aria-hidden /></button>

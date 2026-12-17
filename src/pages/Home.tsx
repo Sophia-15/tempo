@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Board from '../components/Board';
-import { CharacterAvatar, PrimaryButton, SecondaryButton, Tico, UserAvatar } from '../components/ui';
+import { CharacterAvatar, PrimaryButton, SecondaryButton, Tico, PlayerAvatar } from '../components/ui';
 import { characterById, OTTO } from '../content/characters';
 import { opponentOf } from '../lib/opponent';
 import { t } from '../content/strings';
@@ -74,7 +74,7 @@ export default function Home() {
       <section className="card !py-4 !px-5 flex items-center gap-4 flex-wrap">
         {last && lastChar ? (
           <>
-            {lastChar.avatar ? <CharacterAvatar src={lastChar.avatar} size={52} /> : <UserAvatar initial={lastChar.initial} size={52} />}
+            <PlayerAvatar name={lastChar.name} avatar={lastChar.avatar} />
             <div className="flex-1 min-w-[200px]">
               <div className="font-extrabold text-[19px]">{t.home.lastGame(resultWord(last).verb, lastChar.first)}</div>
               <div className="text-[15px] text-muted">{lastLine(last)}</div>

@@ -19,6 +19,7 @@
   --bad: #D93A3A;    --bad-tint: #FDDCDC;
   /* accent colours for text on tints and on the page */
   --coral-text: #A93119; --sun-text: #9A6A08; --cobalt-text: #223E9E; --berry-text: #8E2353;
+  --teal-text: #117A74; --violet-text: #593CB5;
   --good-text: #3F8A32; --bad-text: #C42F2F;
   /* text on an ink-coloured fill, dark overlays, empty progress tracks, soft hovers */
   --on-ink: #FFFFFF;
@@ -71,6 +72,7 @@
   --coral-tint: #4A2820; --sun-tint: #463614; --cobalt-tint: #1F2A50; --berry-tint: #46202F;
   --teal-tint: #173A37;  --violet-tint: #2E2550; --good-tint: #22381D; --bad-tint: #4A1F1F;
   --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #9DB4FF; --berry-text: #F08DB8;
+  --teal-text: #6AD8D0; --violet-text: #B8A3FF;
   --good-text: #8DD47D; --bad-text: #FF8A8A;
   --on-ink: #1B1917;
   --scrim: rgba(0, 0, 0, .6);
@@ -94,6 +96,7 @@
   --coral-tint: #3D2333; --sun-tint: #3A3320; --cobalt-tint: #1E2E62; --berry-tint: #3B1E3E;
   --teal-tint: #133A44;  --violet-tint: #2A2558; --good-tint: #1C3A2C; --bad-tint: #43202C;
   --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #A6BCFF; --berry-text: #F08DB8;
+  --teal-text: #6AD8D0; --violet-text: #BFAFFF;
   --good-text: #8DD47D; --bad-text: #FF8A8A;
   --on-ink: #0E1525;
   --scrim: rgba(3, 8, 20, .65);

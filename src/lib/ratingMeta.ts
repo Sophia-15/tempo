@@ -2,9 +2,7 @@ import type { MoveRating } from './types';
 import { t } from '../content/strings';
 import { soft } from './themeColor';
 
-type Meta = { label: string; icon: string; color: string; fg: string; tint: string };
-
-const META: Record<MoveRating, { icon: string; color: string; fg: string; tint: string }> = {
+const META = {
   book: { icon: '≡', color: 'var(--rate-book)', fg: '#fff', tint: soft('#F3E8DA') },
   forced: { icon: '→', color: 'var(--rate-forced)', fg: '#fff', tint: soft('#EFEAE4') },
   brilliant: { icon: '!!', color: 'var(--rate-brilliant)', fg: '#fff', tint: 'var(--teal-tint)' },
@@ -16,7 +14,9 @@ const META: Record<MoveRating, { icon: string; color: string; fg: string; tint: 
   mistake: { icon: '?', color: 'var(--rate-mistake)', fg: '#fff', tint: soft('#FFE6CC') },
   miss: { icon: '×', color: 'var(--rate-miss)', fg: '#fff', tint: 'var(--bad-tint)' },
   blunder: { icon: '??', color: 'var(--rate-blunder)', fg: '#fff', tint: 'var(--bad-tint)' },
-};
+} as const satisfies Record<MoveRating, { icon: string; color: string; fg: string; tint: string }>;
+
+type Meta = (typeof META)[MoveRating] & { label: string };
 
 export const RATING_META = Object.fromEntries(
   Object.entries(META).map(([k, v]) => [k, { ...v, label: t.ratings[k as MoveRating] }]),

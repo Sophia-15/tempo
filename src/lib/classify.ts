@@ -112,6 +112,20 @@ export function gameAccuracy(moves: ReviewMove[]): { w: number; b: number } {
   return { w: avg('w'), b: avg('b') };
 }
 
+/** Tempo's single-game estimate, not a calibrated Elo or an update to the player profile.
+ * Ignore theory and forced replies. A small prior of four average decisions
+ * reduces extreme scores in short games. Round to 50 to avoid false precision.
+ */
+export function gamePerformance(moves: ReviewMove[], side: 'w' | 'b'): number | null {
+  const decisions = moves.filter(m => m.color === side && m.rating !== 'book' &&
+    m.rating !== 'forced' && Number.isFinite(m.loss));
+  if (decisions.length < 5) return null;
+  const total = decisions.reduce((sum, m) => sum + accuracyOf(m.loss), 0);
+  const quality = (total + 4 * 75) / (decisions.length + 4);
+  // Heuristic scale: 60% ≈ 600, 75% ≈ 1200, 90% ≈ 2000.
+  return Math.round((200 + 2500 * (quality / 100) ** 3.2) / 50) * 50;
+}
+
 /** Full review of a stored game; reports progress 0..1. */
 export async function analyseGame(g: Game, onProgress?: (p: number) => void): Promise<{ moves: ReviewMove[]; accuracy: { w: number; b: number } }> {
   await loadEco();
@@ -138,7 +152,9 @@ export function sansOf(g: Game): string[] {
 /** Otto's line for a move, from its rating and the best move. */
 export function coachLine(m: ReviewMove, moveNo: string, isPlayer: boolean): { title: string; text: string } {
   const mateIn = m.mate && (m.mate > 0) === (m.color === 'w') ? Math.abs(m.mate) : null;
-  return t.coach({ rating: m.rating, san: m.san, bestSan: m.bestSan, mv: `${moveNo}${m.san}`, isPlayer, mateIn });
+  let stalemate = false;
+  try { stalemate = new Chess(m.fen).isStalemate(); } catch { /* ignore */ }
+  return t.coach({ rating: m.rating, san: m.san, bestSan: m.bestSan, mv: `${moveNo}${m.san}`, isPlayer, mateIn, stalemate });
 }
 
 export function moveNumberLabel(fenBefore: string): string {

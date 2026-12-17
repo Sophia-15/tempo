@@ -1,3 +1,4 @@
+import BackLink from '../components/BackLink';
 import { Link } from 'react-router-dom';
 import { CharacterAvatar, Chip, PrimaryButton, Tico } from '../components/ui';
 import { CHARACTERS, OTTO } from '../content/characters';
@@ -6,6 +7,7 @@ import { t } from '../content/strings';
 export default function Characters() {
   return (
     <div className="flex flex-col gap-6">
+      <BackLink to="/settings" label={t.nav.settings} />
       <header>
         <h1 className="h1">{t.characters.title}</h1>
         <p className="text-[18px] text-ink-2 mt-2">{t.characters.sub}</p>

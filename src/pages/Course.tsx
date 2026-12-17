@@ -42,7 +42,7 @@ export default function Course() {
   };
   const nextCourseId = PATH_ORDER[PATH_ORDER.indexOf(course.id) + 1];
 
-  const status = run.status === 'done' ? t.learn.wellDone : run.status === 'wrong' ? t.learn.tryAgain : run.status === 'good' ? t.scenarios.good : null;
+  const status = run.status === 'done' ? t.learn.wellDone : run.status === 'wrong' ? t.learn.tryAgain : run.status === 'good' ? t.learn.good : null;
 
   return (
     <div className="flex flex-col gap-5">

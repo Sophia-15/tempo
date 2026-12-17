@@ -16,6 +16,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Eu ganhei? EU GANHEI! Piu piu!', 'Peraí, sério? Eba!'],
       playerWins: ['Boa partida! Vamos jogar de novo?', 'Você manda muito bem nisso.'],
       draw: ['Empate! Todo mundo ganha!'],
+      explainBlunder: ['Eita, cuidado!', 'Ih, olha de perto!'],
+      explainSlip: ['Hmm, cuidado aí!', 'Uuh, acho que tinha um lance mais esperto!'],
     },
   },
   mo: {
@@ -32,6 +34,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Croac! Comi meu caminho até a vitória!'],
       playerWins: ['Bem jogado. Eu volto, com mais fome.'],
       draw: ['Empate? Tá, eu fico com as sobras.'],
+      explainBlunder: ['Croac! Cuidado com essa!', 'Uuh, escorregou!'],
+      explainSlip: ['Croac... isso me dá uma brecha.', 'Hmm, quase lá!'],
     },
   },
   biscuit: {
@@ -48,6 +52,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Boa dama! Quem é a dama boazinha?'],
       playerWins: ['Boa partida! Você ganhou um biscoito.'],
       draw: ['Empate. Carinho na barriga pra todo mundo.'],
+      explainBlunder: ['Au! Fica de olho nessa!', 'Opa, segura aí!'],
+      explainSlip: ['Au... esse lance ficou meio solto.', 'Meu faro diz que tinha algo mais forte.'],
     },
   },
   juniper: {
@@ -64,6 +70,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Te peguei. Mais sorte na próxima.'],
       playerWins: ['Muito bem. Você escapou de todas as armadilhas.'],
       draw: ['Empate. Esperteza demais dos dois lados.'],
+      explainBlunder: ['Hehe, caiu direitinho!', 'Cuidado onde pisa.'],
+      explainSlip: ['Um deslize pequeno, olha só.', 'Faltou um pouquinho de precisão.'],
     },
   },
   rosa: {
@@ -80,6 +88,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['A paciência sempre compensa, meu bem.'],
       playerWins: ['Lindamente jogado. Me rendo com classe.'],
       draw: ['Empate. Que civilizado.'],
+      explainBlunder: ['Que descuido, meu bem.', 'Ai, ai, olha o que isso permite.'],
+      explainSlip: ['Um pouco impreciso, meu bem.', 'Você consegue ser mais firme aqui.'],
     },
   },
   bruno: {
@@ -96,6 +106,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['ROAR! É assim que se ataca!'],
       playerWins: ['Boa briga! Você segurou a linha.'],
       draw: ['Empate? Eu queria mais. Bem jogado.'],
+      explainBlunder: ['Rá! Isso deixa a porta escancarada!', 'Opa, tropeço pesado!'],
+      explainSlip: ['Meio tímido! Você tinha mais força.', 'Cuidado, isso me entrega a iniciativa.'],
     },
   },
   sable: {
@@ -112,6 +124,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Exatamente como os livros previam.'],
       playerWins: ['Bem jogado. Vou estudar esta partida.'],
       draw: ['Um empate teórico. Apropriado.'],
+      explainBlunder: ['Cróc. Um descuido sério.', 'Isso não está em livro nenhum.'],
+      explainSlip: ['Uma pequena imprecisão.', 'A posição pedia mais precisão.'],
     },
   },
   sage: {
@@ -128,6 +142,8 @@ export const CHARACTERS_PT: Record<string, Pick<Character, 'name' | 'quote' | 's
       botWins: ['Devagar e sempre, como de costume.'],
       playerWins: ['Esplêndido. Você venceu o velho jabuti.'],
       draw: ['Empate. Um resultado justo.'],
+      explainBlunder: ['Pressa, jovem.', 'Pare e olhe com calma.'],
+      explainSlip: ['Um pequeno deslize, fácil de corrigir.', 'Paciência. Havia uma linha mais firme.'],
     },
   },
 };

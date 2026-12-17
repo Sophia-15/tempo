@@ -18,7 +18,6 @@ interface State {
   attempts: PuzzleAttempt[];
   activity: Activity;
   lessons: Record<string, LessonState>;
-  scenarios: Record<string, string>;
   srs: Record<string, Card>;
   /** Arena rating per repertoire id. */
   arena: Record<string, Rating>;
@@ -35,7 +34,6 @@ interface State {
   updateGame: (g: Game) => Promise<void>;
   recordAttempt: (a: PuzzleAttempt, opts: { ratingFn?: (p: Player) => Player }) => Promise<void>;
   recordLesson: (courseId: string, page: number, done: boolean) => void;
-  recordScenario: (id: string) => void;
   setSrs: (lineId: string, card: Card) => void;
   setArena: (repId: string, r: Rating) => void;
   clearFreshAwards: () => void;
@@ -97,7 +95,6 @@ export const useStore = create<State>((set, get) => {
     attempts: [],
     activity: {},
     lessons: {},
-    scenarios: {},
     srs: {},
     arena: {},
     awards: {},
@@ -106,9 +103,9 @@ export const useStore = create<State>((set, get) => {
 
     init: async () => {
       if (get().ready) return;
-      const [player, games, attempts, activity, lessons, scenarios, srsRaw, awards, customOpenings, arena] = await Promise.all([
+      const [player, games, attempts, activity, lessons, srsRaw, awards, customOpenings, arena] = await Promise.all([
         kvGet<Player>('player'), allGames(), allAttempts(), kvGet<Activity>('activity'),
-        kvGet<Record<string, LessonState>>('lessons'), kvGet<Record<string, string>>('scenarios'),
+        kvGet<Record<string, LessonState>>('lessons'),
         kvGet<Record<string, unknown>>('srs'), kvGet<Record<string, string>>('awards'), kvGet<OpeningDef[]>('customOpenings'),
         kvGet<Record<string, Rating>>('arena'),
       ]);
@@ -119,7 +116,7 @@ export const useStore = create<State>((set, get) => {
       sound.enabled = p.settings.sound;
       set({
         ready: true, player: p, games, attempts, activity: activity ?? {}, lessons: lessons ?? {},
-        scenarios: scenarios ?? {}, srs, arena: arena ?? {}, awards: awards ?? {}, customOpenings: customOpenings ?? [],
+        srs, arena: arena ?? {}, awards: awards ?? {}, customOpenings: customOpenings ?? [],
       });
     },
 
@@ -180,13 +177,6 @@ export const useStore = create<State>((set, get) => {
       set({ lessons });
       kvSet('lessons', lessons);
       if (done && !wasDone) bump('lessons');
-    },
-
-    recordScenario: (id) => {
-      if (get().scenarios[id]) return;
-      const scenarios = { ...get().scenarios, [id]: new Date().toISOString() };
-      set({ scenarios });
-      kvSet('scenarios', scenarios);
     },
 
     setSrs: (lineId, card) => {

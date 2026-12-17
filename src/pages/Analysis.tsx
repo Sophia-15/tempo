@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
-import Board, { checkSquare, mateSquare, type BoardMove } from '../components/Board';
+import { ArrowDownUp, ChevronLeft, ChevronRight, ClipboardPaste, Cpu, RotateCcw, X } from 'lucide-react';
+import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
-import { EvalChip, PrimaryButton, SecondaryButton } from '../components/ui';
+import { Card, Chip, CoachBubble, EvalChip, Modal, PrimaryButton, SecondaryButton } from '../components/ui';
 import { t } from '../content/strings';
-import { evaluate, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
+import { ANALYSIS_DEPTH, ENGINE_NAME, evaluate, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { playMoveSound } from '../lib/sound';
 
 export default function Analysis() {
@@ -15,6 +15,8 @@ export default function Analysis() {
   const [sans, setSans] = useState<string[]>([]);
   const [ply, setPly] = useState(0);
   const [flip, setFlip] = useState(false);
+  const [loadingPosition, setLoadingPosition] = useState(false);
+  const [engineError, setEngineError] = useState(false);
   const [input, setInput] = useState('');
   const [err, setErr] = useState(false);
   const [ev, setEv] = useState<EvalResult | null>(null);
@@ -34,7 +36,8 @@ export default function Analysis() {
 
   useEffect(() => {
     let alive = true;
-    evaluate(fen, 14, 2).then((r) => alive && setEv(r)).catch(() => {});
+    setEngineError(false);
+    evaluate(fen, ANALYSIS_DEPTH, 2).then((r) => alive && setEv(r)).catch(() => { if (alive) setEngineError(true); });
     return () => { alive = false; };
   }, [fen]);
 
@@ -69,51 +72,93 @@ export default function Analysis() {
         const head = c.getHeaders();
         setStartFen(head.FEN ?? new Chess().fen()); setSans(hist); setPly(hist.length);
       }
+      setLoadingPosition(false);
+      setInput('');
       setErr(false);
     } catch { setErr(true); }
   };
 
   const turn = fen.split(' ')[1];
   const mate = mateSquare(fen);
+  const stalemate = mate ? null : stalemateSquare(fen);
+  const analysis = t.analysis;
+  const current = ev?.fen === fen ? ev : null;
+  const controls = [
+    { label: t.a11y.prevMove, Icon: ChevronLeft, disabled: !ply, action: () => setPly(ply - 1) },
+    { label: t.a11y.nextMove, Icon: ChevronRight, disabled: ply === sans.length, action: () => setPly(ply + 1) },
+    { label: analysis.flip, Icon: ArrowDownUp, action: () => setFlip(!flip) },
+    { label: analysis.start, Icon: RotateCcw, action: () => { setStartFen(new Chess().fen()); setSans([]); setPly(0); } },
+  ];
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="h1">{t.analysis.title}</h1>
+    <>
       <Layout board={
-        <div className="flex gap-3">
+        <div className="board-row flex gap-3">
           <EvalBar cp={whiteCp(ev)} mate={whiteMate(ev)} orientation={flip ? 'black' : 'white'} />
           <Board fen={fen} orientation={flip ? 'black' : 'white'} interactive movable={turn as 'w' | 'b'} onMove={onMove} lastMove={lastMove}
-            mate={mate} check={mate ? null : checkSquare(fen)}
+            mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(fen)}
             arrows={ev?.fen === fen && ev.lines[0] ? [{ from: ev.lines[0].uci.slice(0, 2), to: ev.lines[0].uci.slice(2, 4), color: 'var(--arrow-best)' }] : []} label={t.a11y.boards.analysis} />
         </div>
       } panel={
-        <div className="card flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <div className="label text-muted">{t.analysis.engine}</div>
-            {ev?.fen === fen && ev.lines.length ? ev.lines.map((l, i) => (
-              <div key={i} className="flex items-center gap-3 rounded-[8px] bg-card-soft px-3 py-2">
-                <EvalChip cp={l.cp} mate={l.mate} />
-                <span className="mono text-[15px] truncate">{pvSan(fen, l.pv).join(' ')}</span>
-              </div>
-            )) : <div className="h-[44px] rounded-[8px] bg-card-soft" />}
+        <Card className="analysis-panel flex flex-col gap-4 min-[1100px]:h-[var(--panel-h)] min-[1100px]:overflow-y-auto">
+          <header className="flex items-center justify-between flex-wrap gap-2">
+            <h1 className="h2">{analysis.title}</h1>
+            <Chip bg={mate ? 'var(--bad-tint)' : stalemate ? 'var(--sun-tint)' : 'var(--cobalt-tint)'}>
+              {mate ? analysis.checkmate : stalemate ? analysis.stalemate : turn === 'w' ? analysis.white : analysis.black}
+            </Chip>
+          </header>
+          {!sans.length && <CoachBubble size={48} tint="var(--cobalt-tint)">
+            {mate ? analysis.checkmate : stalemate ? analysis.stalemate : analysis.hint}
+          </CoachBubble>}
+          <div className="grid grid-cols-4 gap-2 min-[1100px]:order-1 min-[1100px]:mt-auto">
+            {controls.map(({ label, Icon, action, disabled }) => (
+              <SecondaryButton key={label} className="!px-0" aria-label={label} title={label} disabled={disabled} onClick={action}>
+                <Icon size={21} aria-hidden />
+              </SecondaryButton>
+            ))}
           </div>
-          <MoveList moves={sans.map((s) => ({ san: s }))} active={ply - 1} onPick={(i) => setPly(i + 1)} startsBlack={startFen.split(' ')[1] === 'b'} startNumber={Number(startFen.split(' ')[5])} className="h-[180px]" />
-          <div className="grid grid-cols-3 gap-2">
-            <SecondaryButton aria-label={t.a11y.prevMove} onClick={() => setPly(Math.max(0, ply - 1))}><ChevronLeft aria-hidden /></SecondaryButton>
-            <SecondaryButton aria-label={t.a11y.nextMove} onClick={() => setPly(Math.min(sans.length, ply + 1))}><ChevronRight aria-hidden /></SecondaryButton>
-            <SecondaryButton aria-label={t.analysis.flip} onClick={() => setFlip(!flip)}><RefreshCw size={20} aria-hidden /></SecondaryButton>
-          </div>
-          <label className="flex flex-col gap-1.5">
-            <span className="label text-muted">{t.analysis.paste}</span>
-            <textarea value={input} onChange={(e) => { setInput(e.target.value); setErr(false); }} rows={3} className="mono text-[14px] rounded-[10px] p-3 bg-card outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
-          </label>
-          {err && <p style={{ color: 'var(--bad-text)' }}>{t.analysis.invalid}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <PrimaryButton color="cobalt" small onClick={load}>{t.analysis.load}</PrimaryButton>
-            <SecondaryButton onClick={() => { setStartFen(new Chess().fen()); setSans([]); setPly(0); }}>{t.analysis.start}</SecondaryButton>
-          </div>
-        </div>
+          {!mate && !stalemate && (
+            <section className="flex flex-col gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-muted">
+                <Cpu size={18} aria-hidden className="shrink-0" />{ENGINE_NAME} · {analysis.targetDepth} {ANALYSIS_DEPTH}
+              </h2>
+              {current?.lines.length ? current.lines.map((line, i) => (
+                <div key={i} className={`flex items-start gap-2 rounded-xl p-2.5 ${i ? 'bg-card-soft' : 'bg-cobalt-tint'}`}>
+                  <EvalChip cp={line.cp} mate={line.mate} />
+                  <span className="mono text-[15px] leading-6 py-0.5">{pvSan(fen, line.pv).join(' ')}</span>
+                </div>
+              )) : <p role="status" className="rounded-xl bg-card-soft p-3 text-muted">{engineError ? analysis.unavailable : analysis.thinking}</p>}
+            </section>
+          )}
+          {sans.length > 0 && <section className="flex flex-col gap-2 min-[1100px]:flex-1 min-[1100px]:min-h-[88px]">
+              <h2 className="label text-muted flex items-center justify-between">{analysis.moves}
+                <span className="num">{ply} / {sans.length}</span>
+              </h2>
+              <MoveList moves={sans.map(san => ({ san }))} active={ply - 1} onPick={i => setPly(i + 1)}
+                startsBlack={startFen.split(' ')[1] === 'b'} startNumber={Number(startFen.split(' ')[5])}
+                className="max-h-44 min-[1100px]:max-h-none min-[1100px]:flex-1 min-h-0" />
+          </section>}
+          <PrimaryButton small color="cobalt" className="order-2 shrink-0" onClick={() => { setErr(false); setLoadingPosition(true); }}>
+            <ClipboardPaste size={20} aria-hidden />{analysis.position}
+          </PrimaryButton>
+        </Card>
       } />
-    </div>
+      {loadingPosition && <Modal label={analysis.position} onClose={() => setLoadingPosition(false)}>
+        <div className="flex flex-col gap-4 max-h-[75dvh] overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <h2 className="h2">{analysis.position}</h2>
+            <button className="cursor-pointer p-2" aria-label={t.common.close} onClick={() => setLoadingPosition(false)}><X /></button>
+          </div>
+          <label className="flex flex-col gap-2">
+            <span className="label text-muted">{analysis.paste}</span>
+            <textarea autoFocus spellCheck={false} aria-invalid={err} value={input} onChange={e => { setInput(e.target.value); setErr(false); }}
+              rows={5} placeholder="1. e4 e5 2. Nf3 Nc6"
+              className="mono text-[16px] rounded-xl p-3 bg-card-soft border-2 border-line focus:border-cobalt" />
+          </label>
+          {err && <p role="alert" className="font-bold text-[var(--bad-text)]">{analysis.invalid}</p>}
+          <PrimaryButton color="cobalt" small disabled={!input.trim()} onClick={load}>{analysis.load}</PrimaryButton>
+        </div>
+      </Modal>}
+    </>
   );
 }
 

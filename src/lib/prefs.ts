@@ -35,10 +35,21 @@ export interface Prefs {
   /** Blinks and reactions (select, capture, check, win...). */
   animate: boolean;
   puzzleFx: PuzzleFx;
+  /** Real-time review during character games. */
+  liveReview: boolean;
+  /** Rating badges (!!, ★, ?!, ?, ??) on the board and move list during play. */
+  liveBadges: boolean;
+  /** Characters explain weak moves in chat and let you tap moves to ask why. */
+  liveTips: boolean;
+  /** Live evaluation bar beside the board during play. */
+  liveEvalBar: boolean;
 }
 
 const KEY = 'tempo.prefs';
-const DEFAULTS: Prefs = { theme: 'light', board: 'wood', faces: true, animate: true, puzzleFx: 'every' };
+const DEFAULTS: Prefs = {
+  theme: 'light', board: 'wood', faces: true, animate: true, puzzleFx: 'every',
+  liveReview: true, liveBadges: true, liveTips: true, liveEvalBar: true,
+};
 
 function load(): Prefs {
   try {
@@ -82,8 +93,8 @@ export const usePrefs = create<PrefsState>((set, get) => ({
   ...load(),
   set: (patch) => {
     set(patch);
-    const { theme, board, faces, animate, puzzleFx } = get();
-    const p: Prefs = { theme, board, faces, animate, puzzleFx };
+    const { theme, board, faces, animate, puzzleFx, liveReview, liveBadges, liveTips, liveEvalBar } = get();
+    const p: Prefs = { theme, board, faces, animate, puzzleFx, liveReview, liveBadges, liveTips, liveEvalBar };
     try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage blocked */ }
     apply(p);
   },

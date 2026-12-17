@@ -1,5 +1,10 @@
-import React, { useState } from 'react';
-import { Card } from '../components/ui';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
+import { Card, CharacterAvatar, PrimaryButton } from '../components/ui';
+import { connectionKey, type Connection } from '../lib/chesscom';
+import { kvGet, kvSet } from '../lib/storage';
+import { CHARACTERS } from '../content/characters';
 import Flag from '../components/Flag';
 import PieceArt, { type PieceReaction } from '../components/PieceArt';
 import OttoCoach from '../components/OttoCoach';
@@ -11,6 +16,62 @@ import { BOARD_THEMES, PUZZLE_FX, usePrefs, type AppTheme, type BoardTheme } fro
 import type { LandingCue } from '../lib/reactions';
 import { REACTIONS } from '../lib/pieceFace';
 import { sound } from '../lib/sound';
+
+const profileInput = 'w-full min-w-0 min-h-12 px-4 rounded-xl bg-card font-bold border-2 border-line focus:border-ink focus-visible:!outline-offset-[-3px]';
+
+function ChessUsername() {
+  const [saved, setSaved] = useState('');
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState('');
+  const s = t.settings;
+  useEffect(() => {
+    let active = true;
+    kvGet<Connection | null>(connectionKey).then(connection => {
+      if (!active) return;
+      setSaved(connection?.username ?? '');
+      setDraft(connection?.username ?? '');
+    }).catch(() => setMessage(s.chessError)).finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [s]);
+
+  async function save(username: string) {
+    if (busy || username.toLowerCase() === saved.toLowerCase()) return;
+    if (username && !/^[a-z0-9_-]+$/i.test(username)) {
+      setMessage(s.chessInvalid);
+      return;
+    }
+    setBusy(true);
+    try {
+      // A different account must start with its own first import.
+      const next: Connection | null = username ? { username, syncedAt: 0, latest: 0, floor: 0 } : null;
+      await kvSet(connectionKey, next);
+      setDraft(username);
+      setSaved(username);
+      setMessage(username ? s.chessSaved : s.chessRemoved);
+    } catch { setMessage(s.chessError); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <form className="flex flex-col gap-2 min-w-0" onSubmit={e => { e.preventDefault(); if (draft.trim()) void save(draft.trim()); }}>
+      <label htmlFor="chesscom" className="label text-muted">{s.chessUser}</label>
+      <div className="flex items-start gap-2 max-w-[420px]">
+        <input id="chesscom" className={profileInput + ' flex-1 scroll-mt-24'} value={draft} readOnly={busy}
+          autoFocus={window.location.hash === '#chesscom'} autoCapitalize="none" autoComplete="off" spellCheck={false}
+          onChange={e => { setDraft(e.target.value); setMessage(''); }} />
+        <PrimaryButton small color="ink" type="submit" className="!px-4 !min-h-[43px] !mb-0 shrink-0"
+          disabled={busy || !draft.trim() || draft.trim().toLowerCase() === saved.toLowerCase()}>{s.chessSave}</PrimaryButton>
+      </div>
+      <p className="text-[15px] text-muted">{s.chessHint}</p>
+      {message && <p role="status" className="text-sm font-bold">{message}</p>}
+      {saved && <div className="flex flex-wrap gap-4 text-sm font-bold">
+        <Link to="/review" className="underline">{t.review.import}</Link>
+        <button type="button" className="cursor-pointer underline" disabled={busy} onClick={() => save('')}>{s.chessForget}</button>
+      </div>}
+    </form>
+  );
+}
 
 export default function Settings() {
   const player = useStore((s) => s.player);
@@ -28,11 +89,23 @@ export default function Settings() {
             <span className="label text-muted">{t.progress.name}</span>
             <input defaultValue={player.name} maxLength={24}
               onBlur={(e) => e.target.value.trim() && updatePlayer((p) => ({ ...p, name: e.target.value.trim().slice(0, 24) }))}
-              className="min-h-[48px] px-4 rounded-[8px] bg-card font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
+              className={profileInput} />
           </label>
+          <ChessUsername />
           <ToggleRow label={t.settings.sound} sub={t.progress.sound} on={player.settings.sound}
             onChange={(v) => updatePlayer((p) => ({ ...p, settings: { ...p.settings, sound: v } }))} />
         </Card>
+
+        <Link to="/characters" className="card flex items-center gap-3 text-ink no-underline hover:bg-card-soft transition-colors">
+          <div className="flex-1 min-w-0">
+            <h2 className="h2 !text-[22px]">{t.nav.characters}</h2>
+            <p className="text-[15px] text-muted mt-1">{t.characters.sub}</p>
+            <div className="grid grid-cols-4 sm:grid-cols-8 w-fit gap-2 mt-4" aria-hidden>
+              {CHARACTERS.map(c => <CharacterAvatar key={c.id} src={c.avatar} size={40} />)}
+            </div>
+          </div>
+          <ChevronRight className="shrink-0 text-muted" aria-hidden />
+        </Link>
 
         <Card className="flex flex-col gap-4">
           <div>
@@ -69,6 +142,20 @@ export default function Settings() {
                 <span className="font-extrabold text-[15px] leading-tight">{t.settings.puzzleFxModes[m]}</span>
               </Choice>
             ))}
+          </div>
+        </Card>
+
+        <Card className="flex flex-col gap-5">
+          <ToggleRow label={t.settings.liveReview} sub={t.settings.liveReviewSub} on={prefs.liveReview}
+            onChange={(v) => prefs.set({ liveReview: v })} />
+          <div className="flex flex-col gap-4 pl-4 transition-opacity"
+            style={{ borderLeft: '2px solid var(--line)', opacity: prefs.liveReview ? 1 : 0.45 }}>
+            <ToggleRow label={t.settings.liveBadges} sub={t.settings.liveBadgesSub} on={prefs.liveBadges}
+              disabled={!prefs.liveReview} onChange={(v) => prefs.set({ liveBadges: v })} />
+            <ToggleRow label={t.settings.liveTips} sub={t.settings.liveTipsSub} on={prefs.liveTips}
+              disabled={!prefs.liveReview} onChange={(v) => prefs.set({ liveTips: v })} />
+            <ToggleRow label={t.settings.liveEvalBar} sub={t.settings.liveEvalBarSub} on={prefs.liveEvalBar}
+              disabled={!prefs.liveReview} onChange={(v) => prefs.set({ liveEvalBar: v })} />
           </div>
         </Card>
 
@@ -110,14 +197,15 @@ function Choice({ on, children, ...rest }: React.ButtonHTMLAttributes<HTMLButton
   );
 }
 
-function ToggleRow({ label, sub, on, onChange }: { label: string; sub?: string; on: boolean; onChange: (v: boolean) => void }) {
+function ToggleRow({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   return (
     <div className="flex items-center gap-4">
       <div className="flex-1 min-w-0">
         <div className="font-extrabold text-[17px]">{label}</div>
         {sub && <div className="text-[15px] text-muted">{sub}</div>}
       </div>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} className="switch" onClick={() => onChange(!on)}>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}
+        className="switch disabled:cursor-not-allowed" onClick={() => !disabled && onChange(!on)}>
         <span />
       </button>
     </div>

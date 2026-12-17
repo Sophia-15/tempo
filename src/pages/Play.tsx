@@ -1,10 +1,11 @@
+import BackLink from '../components/BackLink';
 import PieceArt from '../components/PieceArt';
 import { useWidePage } from '../components/useWidePage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Shuffle } from 'lucide-react';
-import Board, { checkSquare, mateSquare, type BoardMove } from '../components/Board';
+import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton, Pill, Tico, CoachBubble } from '../components/ui';
@@ -12,10 +13,13 @@ import { recommendedId } from '../lib/gameMeta';
 import { CHARACTERS, OTTO, characterById, pickLine } from '../content/characters';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
+import { usePrefs } from '../lib/prefs';
 import { evaluate, engine, botEngine, winChance, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { botMove } from '../lib/bots';
 import { loadEco, openingOf } from '../lib/eco';
-import { rateLive, sacrificeSize } from '../lib/classify';
+import { rateLive, moveNumberLabel, sacrificeSize } from '../lib/classify';
+import { explainRatedMove } from '../lib/explainMove';
+import { RATING_META } from '../lib/ratingMeta';
 import { playMoveSound, sound } from '../lib/sound';
 import type { Arrow, Character, ChatSituation, Game, MoveRating } from '../lib/types';
 import { openingName } from '../lib/openingNames';
@@ -36,6 +40,11 @@ export default function Play() {
   const navigate = useNavigate();
   const player = useStore((s) => s.player);
   const recordGame = useStore((s) => s.recordGame);
+  const prefs = usePrefs();
+  const showBadges = prefs.liveReview && prefs.liveBadges;
+  const showTips = prefs.liveReview && prefs.liveTips;
+  const showEvalBar = prefs.liveReview && prefs.liveEvalBar;
+  const needLiveEval = showBadges || showTips || showEvalBar;
 
   const startFenParam = params.get('fen');
   const [charId, setCharId] = useState(params.get('c') ?? recommendedId(player.rapid.value));
@@ -61,15 +70,48 @@ export default function Play() {
   // Live move ratings: each ply is rated once both its positions have an evaluation.
   const [ratings, setRatings] = useState<(MoveRating | null)[]>([]);
   const evals = useRef(new Map<string, EvalResult>());
-  const plies = useRef<{ before: string; after: string; uci: string; rating?: MoveRating }[]>([]);
+  const plies = useRef<{ before: string; after: string; uci: string; san: string; rating?: MoveRating; explained?: boolean }[]>([]);
   const chatId = useRef(0);
+  const chatRef = useRef<HTMLDivElement>(null);
   const saidLosing = useRef(false);
   const fen = fens[fens.length - 1];
 
+  useEffect(() => {
+    if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight;
+  }, [chat]);
+
   const say = useCallback((text: string, who: ChatMsg['who'] = 'bot') => {
-    setChat((c) => [...c, { id: chatId.current++, text, who }].slice(-3));
+    setChat((c) => [...c, { id: chatId.current++, text, who }].slice(-60));
   }, []);
   const botSays = useCallback((c: Character, s: ChatSituation) => say(pickLine(c, s)), [say]);
+
+  /** Have the opponent character explain why ply `idx` got its rating (`??`, `?`, `?!`, or a good move). */
+  const explainPly = useCallback((idx: number, c: Character = char, pc: 'w' | 'b' = playerColor) => {
+    const p = plies.current[idx];
+    if (!p?.rating) return;
+    const isPlayer = p.before.split(' ')[1] === pc;
+    const { text, bestSan } = explainRatedMove(p.before, p.uci, evals.current.get(p.before), evals.current.get(p.after), p.rating, isPlayer);
+    if (!text) return;
+    const isWeak = WEAK.has(p.rating);
+    const lead = isPlayer && isWeak
+      ? `${pickLine(c, p.rating === 'blunder' ? 'explainBlunder' : 'explainSlip')} `
+      : '';
+    const title = `${moveNumberLabel(p.before)}${p.san} · ${RATING_META[p.rating].label}`;
+    const key = `${idx}:${p.uci}`;
+    setChat((cs) => {
+      if (cs.length && cs[cs.length - 1].plyKey === key) return cs;
+      return [...cs, {
+        id: chatId.current++,
+        who: 'bot' as const,
+        plyKey: key,
+        rating: p.rating,
+        title,
+        bestSan,
+        tint: isWeak ? RATING_META[p.rating!].tint : undefined,
+        text: `${lead}${text}`,
+      }].slice(-60);
+    });
+  }, [char, playerColor]);
 
 
   // Endgame practice links start straight into a game.
@@ -106,12 +148,12 @@ export default function Play() {
     saidLosing.current = false;
     setPhase('game');
     botSays(char, 'start');
-    updateEval(f, token.current);
+    updateEval(f, token.current, pc);
     if (new Chess(f).turn() !== pc) runBot(f, [], token.current, pc);
   }
 
   /** Store an evaluation and rate any move it completes. Each move is rated once, kept on its ply. */
-  const gotEval = (r: EvalResult) => {
+  const gotEval = (r: EvalResult, pc: 'w' | 'b' = playerColor) => {
     evals.current.set(r.fen, r);
     plies.current.forEach((p, i) => {
       if (p.rating) return;
@@ -125,17 +167,26 @@ export default function Play() {
         next[i] = rating;
         return next;
       });
+      // Automatically have the character explain the player's recent weak moves (`??`, `?`, `?!`).
+      const pr = usePrefs.getState();
+      const isPlayer = p.before.split(' ')[1] === pc;
+      if (pr.liveReview && pr.liveTips && isPlayer && !p.explained && WEAK.has(rating) && i >= plies.current.length - 2) {
+        p.explained = true;
+        explainPly(i, char, pc);
+      }
     });
   };
-  const addPly = (before: string, after: string, uci: string) => {
-    plies.current.push({ before, after, uci });
+  const addPly = (before: string, after: string, uci: string, san: string, pc: 'w' | 'b' = playerColor) => {
+    plies.current.push({ before, after, uci, san });
     const a = evals.current.get(after);
-    if (a) gotEval(a);
+    if (a) gotEval(a, pc);
   };
 
   /** Analyse the position once the piece has landed, so the slide is never interrupted. */
-  const updateEval = (f: string, tok: number) => {
-    wait(SETTLE_MS).then(() => (tok === token.current ? evaluate(f, 12, 1) : Promise.reject())).then((r) => { if (tok === token.current) { setEvalRes(r); gotEval(r); } }).catch(() => {});
+  const updateEval = (f: string, tok: number, pc: 'w' | 'b' = playerColor) => {
+    const pr = usePrefs.getState();
+    if (!pr.liveReview || (!pr.liveBadges && !pr.liveTips && !pr.liveEvalBar)) return;
+    wait(SETTLE_MS).then(() => (tok === token.current ? evaluate(f, 12, 1) : Promise.reject())).then((r) => { if (tok === token.current) { setEvalRes(r); gotEval(r, pc); } }).catch(() => {});
   };
 
   const finishGame = useCallback(async (result: Game['result'], reason: Game['endReason'], finalSans: string[], pc: 'w' | 'b') => {
@@ -154,19 +205,25 @@ export default function Play() {
     const isStd = startFen === START_FEN;
     const game: Game = {
       id: crypto.randomUUID(), opponentId: char.id, playerColor: pc, timeControl: time === 'casual' || !isStd ? null : `${time}+0`,
+      playerRating: player.rapid.value, opponentRating: char.rating,
       pgn: c.pgn(), result, endReason: reason, opening: isStd ? openingOf(fs) ?? undefined : undefined,
       playedAt: new Date().toISOString(), startFen: isStd ? undefined : startFen,
     };
     const playerWon = (result === '1-0') === (pc === 'w') && result !== '1/2-1/2';
     botSays(char, result === '1/2-1/2' ? 'draw' : playerWon ? 'playerWins' : 'botWins');
-    // A mate already sounded with the mating move.
-    if (reason !== 'mate') sound.playGameEnd();
+    if (reason === 'stalemate') say(t.play.stalemateCoach(c.turn() === pc ? null : char.first), 'otto');
+    sound.playGameEnd();
     setEnd({ result, reason });
-    setShowEnd(true);
+    if (reason === 'stalemate') {
+      // Let the final move land and the stalemate badge pop on the trapped king before the modal opens.
+      window.setTimeout(() => { if (tok === token.current) setShowEnd(true); }, 550);
+    } else {
+      setShowEnd(true);
+    }
     if (finalSans.length === 0 && reason === 'resign') return; // nothing to save
     const saved = await recordGame(game);
     if (tok === token.current) setEnd({ result, reason, game: saved });
-  }, [startFen, player.name, char, time, recordGame, botSays]);
+  }, [startFen, player.name, char, time, recordGame, botSays, say]);
 
   /** After any move: check for the end of the game. Returns true if the game ended. */
   const checkEnd = (c: Chess, finalSans: string[], pc: 'w' | 'b') => {
@@ -203,11 +260,11 @@ export default function Play() {
       await afterPaint();
       if (tok !== token.current) return;
       setThinking(false);
-      addPly(f, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
+      addPly(f, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`, m.san, pc);
       if (m.san.includes('#')) { /* end line comes from finishGame */ }
       else if (m.san.includes('+') && Math.random() < 0.6) botSays(char, 'check');
       else if (m.captured && Math.random() < 0.4) botSays(char, 'capture');
-      if (!checkEnd(c, nextSans, pc)) updateEval(c.fen(), tok);
+      if (!checkEnd(c, nextSans, pc)) updateEval(c.fen(), tok, pc);
     } catch {
       if (tok === token.current) setThinking(false);
     }
@@ -228,28 +285,35 @@ export default function Play() {
     // The board first: the rest waits until the piece has started to slide.
     await afterPaint();
     if (tok !== token.current) return;
-    addPly(fen, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`);
+    addPly(fen, c.fen(), `${m.from}${m.to}${m.promotion ?? ''}`, m.san, playerColor);
     if (checkEnd(c, nextSans, playerColor)) return;
-    // Rate the player's move and react to it (blunder or brilliant) before the bot replies.
-    const before = evalRes;
+    if (!needLiveEval) {
+      runBot(c.fen(), nextSans, tok, playerColor);
+      return;
+    }
+    // Rate the player's move and react to it (blunder/mistake/inaccuracy explanation or brilliant) before the bot replies.
     const ply = plies.current[plies.current.length - 1];
     // Let the piece land first, then rate the move.
     const rated = wait(SETTLE_MS).then(() => evaluate(c.fen(), 12, 1)).then((after): MoveRating | null => {
       if (tok !== token.current) return null;
       setEvalRes(after);
-      gotEval(after);
+      gotEval(after, playerColor);
       const rating = ply.rating ?? null;
-      if (!before || before.fen !== fen) return rating;
+      const before = evals.current.get(ply.before);
+      if (!before) return rating;
       const sign = playerColor === 'w' ? 1 : -1;
       const wBefore = winChance(sign * whiteCp(before)), wAfter = winChance(sign * whiteCp(after));
-      if (wBefore - wAfter > 20) botSays(char, 'playerBlunder');
-      else if (wAfter >= 50 && wBefore - wAfter <= 2 && sacrificeSize(fen, `${m.from}${m.to}${m.promotion ?? ''}`) >= 2) {
+      if (showTips && rating && WEAK.has(rating)) {
+        // Already explained with tactical/positional reasoning by gotEval.
+      } else if (wBefore - wAfter > 20) {
+        botSays(char, 'playerBlunder');
+      } else if (wAfter >= 50 && wBefore - wAfter <= 2 && sacrificeSize(fen, `${m.from}${m.to}${m.promotion ?? ''}`) >= 2) {
         botSays(char, 'playerBrilliant');
         sound.playBrilliant();
       } else if (!saidLosing.current && wAfter > 85) { saidLosing.current = true; botSays(char, 'botLosing'); }
       return rating;
     }).catch(() => null);
-    runBot(c.fen(), nextSans, tok, playerColor, rated);
+    runBot(c.fen(), nextSans, tok, playerColor, showBadges || showTips ? rated : undefined);
   };
 
   // Clocks
@@ -307,6 +371,7 @@ export default function Play() {
     setLastMove(lm);
     plies.current = plies.current.slice(0, k);
     setRatings((rs) => rs.slice(0, k));
+    setChat((cs) => cs.filter((m) => !m.plyKey || Number(m.plyKey.split(':')[0]) < k));
     setHint(null);
     updateEval(rf.fen(), token.current);
     if (rf.turn() !== playerColor) runBot(rf.fen(), nextSans, token.current, playerColor);
@@ -325,6 +390,7 @@ export default function Play() {
   const turn = fen.split(' ')[1] as 'w' | 'b';
   // Once per position, not on every clock tick.
   const mate = useMemo(() => mateSquare(fen), [fen]);
+  const stalemate = useMemo(() => (mate ? null : stalemateSquare(fen)), [fen, mate]);
   const check = useMemo(() => (mate ? null : checkSquare(fen)), [fen, mate]);
   const playerName = player.name || t.common.you;
 
@@ -332,58 +398,64 @@ export default function Play() {
   if (phase === 'setup') {
     const previewOrientation = side === 'b' ? 'black' : 'white';
     return (
-      <Layout
+      <Layout playBoard
         board={
           <>
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={t.levels[char.level] ?? char.level} />
-            <div className="flex gap-3"><EvalBar cp={0} orientation={previewOrientation} /><Board fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} /></div>
-            <PlayerBar initial={playerName[0]} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
+            <div className="board-row flex gap-3">
+              {showEvalBar && <EvalBar cp={0} orientation={previewOrientation} />}
+              <Board fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
+            </div>
+            <PlayerBar name={playerName} rating={player.rapid.value} sub={t.play.ready} />
           </>
         }
         panel={
-          <div className="card flex flex-col gap-5">
-            <h1 className="h2 !text-[30px]">{t.play.who}</h1>
-            <div className="flex min-[900px]:grid min-[900px]:grid-cols-4 gap-2.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1" role="radiogroup" aria-label={t.a11y.opponent}>
-              {CHARACTERS.map((c) => {
-                const on = c.id === charId;
-                return (
-                  <button key={c.id} type="button" role="radio" aria-checked={on} aria-label={`${c.name}, ${c.rating}`} onClick={() => setCharId(c.id)}
-                    ref={on ? (el) => { if (el && el.parentElement && el.parentElement.scrollWidth > el.parentElement.clientWidth) el.parentElement.scrollLeft = el.offsetLeft - el.parentElement.clientWidth / 2 + el.clientWidth / 2; } : undefined}
-                    className="flex flex-col items-center gap-1 rounded-[10px] py-2.5 px-1 shrink-0 w-[84px] min-[900px]:w-auto cursor-pointer transition-colors"
-                    style={{ background: on ? c.tint : 'var(--card-soft)', border: on ? '3px solid var(--ink)' : '3px solid transparent' }}>
-                    <CharacterAvatar src={c.avatar} size={52} />
-                    <span className="num text-[15px]">{c.rating}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="rounded-[12px] p-4 flex items-center gap-4 transition-colors" style={{ background: char.tint }}>
-              <CharacterAvatar src={char.avatar} alt={char.name} size={84} />
-              <div className="min-w-0">
-                <div className="h2 !text-[24px]">{char.name}</div>
-                <div className="text-[15px] font-extrabold" style={{ color: char.ink }}>{t.levels[char.level] ?? char.level} · {char.rating}</div>
+          <div className="play-setup card">
+            <div className="play-setup-group flex flex-col gap-3">
+              <h1 className="h2">{t.play.who}</h1>
+              <div className="opponents grid grid-cols-4 gap-2" role="radiogroup" aria-label={t.a11y.opponent}>
+                {CHARACTERS.map(c => {
+                  const selected = c.id === char.id;
+                  return (
+                    <button key={c.id} type="button" role="radio" aria-checked={selected}
+                      aria-label={`${c.name}, ${c.rating}`} title={`${c.name} · ${t.levels[c.level] ?? c.level}`}
+                      className="opponent flex flex-col items-center justify-center min-w-0 rounded-xl cursor-pointer bg-card-soft transition-colors"
+                      style={selected ? { background: c.tint, borderColor: `color-mix(in srgb, ${c.ink} 55%, ${c.tint})` } : undefined}
+                      onClick={() => setCharId(c.id)}>
+                      <CharacterAvatar src={c.avatar} size={48} />
+                      <span className="font-extrabold leading-tight">{c.first}</span>
+                      <span className="num text-muted leading-tight" style={selected ? { color: c.ink } : undefined}>{c.rating}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-            <div>
-              <div className="label text-muted mb-2">{t.play.time}</div>
-              <div className="grid grid-cols-4 gap-2">
-                {(['casual', '10', '5', '3'] as TimeId[]).map((id) => (
-                  <Pill key={id} on={time === id} onClick={() => setTime(id)} className="!px-2">{id === 'casual' ? t.play.casual : t.play.min(Number(id))}</Pill>
-                ))}
+
+            <div className="play-setup-options flex flex-col gap-3.5 pt-4 border-t-2 border-line">
+              <div>
+                <div className="label text-muted mb-1.5">{t.play.time}</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['casual', '10', '5', '3'] as TimeId[]).map((id) => (
+                    <Pill key={id} on={time === id} onClick={() => setTime(id)}>{id === 'casual' ? t.play.casual : t.play.min(Number(id))}</Pill>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="label text-muted mb-1.5">{t.play.playAs}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([['w', t.play.white], ['random', t.play.random], ['b', t.play.black]] as [SideId, string][]).map(([id, label]) => (
+                    <Pill key={id} on={side === id} onClick={() => setSide(id)}>
+                      {id === 'random' ? <Shuffle size={18} className="shrink-0" aria-hidden /> : <PieceArt code={`${id}K`} animate={false} className="w-6 h-6 shrink-0" />}
+                      {label}
+                    </Pill>
+                  ))}
+                </div>
               </div>
             </div>
-            <div>
-              <div className="label text-muted mb-2">{t.play.playAs}</div>
-              <div className="grid grid-cols-3 gap-2">
-                {([['w', t.play.white], ['random', t.play.random], ['b', t.play.black]] as [SideId, string][]).map(([id, label]) => (
-                  <Pill key={id} on={side === id} onClick={() => setSide(id)} className="!px-2">
-                    {id === 'random' ? <Shuffle size={18} className="shrink-0" aria-hidden /> : <PieceArt code={`${id}K`} animate={false} className="w-7 h-7 shrink-0" />}
-                    {label}
-                  </Pill>
-                ))}
-              </div>
+
+            <div className="play-setup-cta">
+              <PrimaryButton color="coral" className="w-full" onClick={() => startGame()}>{t.play.go(char.first)}</PrimaryButton>
             </div>
-            <PrimaryButton color="coral" onClick={() => startGame()}>{t.play.go(char.first)}</PrimaryButton>
           </div>
         }
       />
@@ -392,47 +464,94 @@ export default function Play() {
 
   // ---------- Game state ----------
   const won = end && end.result !== '1/2-1/2' && (end.result === '1-0') === (playerColor === 'w');
+  const isStalemate = end?.reason === 'stalemate';
+  const stalemateOpp = turn === playerColor ? null : char.first;
+  const endTitle = end
+    ? (isStalemate ? t.play.stalemate : won ? t.play.youWon : end.result === '1/2-1/2' ? t.play.draw : t.play.youLost)
+    : '';
   const evalCp = whiteCp(evalRes);
   const bottomClock = clocks ? fmtClock(clocks[playerColor]) : null;
   const topClock = clocks ? fmtClock(clocks[playerColor === 'w' ? 'b' : 'w']) : null;
 
   return (
     <>
-      <Layout
+      <Layout playBoard
         board={
           <>
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? t.play.thinking : t.levels[char.level] ?? char.level} clock={topClock} active={turn !== playerColor && !end} />
             <div className="board-row flex gap-3">
-              <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />
-              <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
-                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate}
+              {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
+              <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
+                movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
-            <PlayerBar initial={playerName[0]} name={playerName} rating={player.rapid.value} clock={bottomClock} mine active={turn === playerColor && !end} />
+            <PlayerBar name={playerName} rating={player.rapid.value} clock={bottomClock} mine active={turn === playerColor && !end} />
           </>
         }
         panel={
-          <div className="play-panel card flex flex-col gap-4">
-            <div className="play-head flex items-center gap-3 flex-wrap">
+          <div className="play-panel card flex flex-col gap-3 min-[1100px]:h-[var(--panel-h)] min-[1100px]:overflow-hidden">
+            <div className="play-head flex items-center gap-3 flex-wrap shrink-0">
               <h1 className="h2">{t.play.vs(char.first)}</h1>
               {opening && <Chip bg="var(--sun-tint)" className="max-w-full truncate">{openingName(opening.name)}</Chip>}
-              {startFenParam && <Chip bg="var(--card-soft)">{t.play.practice}</Chip>}
+              {startFenParam && <BackLink to="/learn/endgames" label={t.endgames.title} />}
               <SecondaryButton className="play-new ml-auto !min-h-[48px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
             </div>
-            <div className="play-chat flex flex-col gap-2.5 min-h-[150px] justify-end" aria-live="polite">
-              {chat.map((m) => m.who === 'otto'
-                ? <CoachBubble key={m.id} avatar={OTTO.avatar} tint="var(--sun-tint)" size={44} className="fade-up">{m.text}</CoachBubble>
-                : <CoachBubble key={m.id} avatar={char.avatar} alt={char.name} tint={char.tint} size={44} className="fade-up">{m.text}</CoachBubble>)}
+            {end && (
+              isStalemate ? (
+                <div className="rounded-[12px] p-3.5 flex items-start gap-3 fade-up shrink-0" role="status"
+                  style={{ background: 'var(--sun-tint)', border: '2px solid var(--sun)' }}>
+                  <span className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center font-extrabold text-[19px]"
+                    style={{ background: 'var(--sun)', color: '#221C18' }} aria-hidden>½</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-display font-extrabold text-[19px] leading-tight" style={{ fontFamily: 'var(--font-display)' }}>{t.play.stalemate}</span>
+                      <span className="num text-[13px] font-extrabold px-2 py-0.5 rounded-[6px]" style={{ background: 'var(--sun)', color: '#221C18' }}>{t.play.draw} · {end.result}</span>
+                    </div>
+                    <p className="text-[14px] text-ink-2 mt-1 leading-snug">{t.play.stalemateExplain(stalemateOpp)}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-[10px] px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap fade-up shrink-0" role="status"
+                  style={{ background: won ? 'var(--good-tint)' : end.result === '1/2-1/2' ? 'var(--card-soft)' : 'var(--bad-tint)' }}>
+                  <span className="font-extrabold text-[16px]">{endTitle} <span className="font-semibold text-muted">{t.play.reason[end.reason]}</span></span>
+                  <span className="num text-[14px] font-extrabold">{end.result}</span>
+                </div>
+              )
+            )}
+            <div ref={chatRef} className="play-chat h-[180px] min-[1100px]:h-auto min-[1100px]:flex-[3_1_0%] min-h-0 overflow-y-auto pr-1 flex flex-col" aria-live="polite">
+              <div className="flex flex-col gap-2.5">
+                {chat.map((m) => m.who === 'otto'
+                  ? <CoachBubble key={m.id} avatar={OTTO.avatar} tint="var(--sun-tint)" size={44} className="fade-up">{m.text}</CoachBubble>
+                  : (
+                    <CoachBubble key={m.id} avatar={char.avatar} alt={char.name} tint={m.tint ?? char.tint} size={44} className="fade-up"
+                      header={m.rating && m.title ? {
+                        rating: m.rating,
+                        title: m.title,
+                        chip: m.bestSan ? <Chip bg="var(--card)" className="mono !text-[13px]">{t.play.bestWas(m.bestSan)}</Chip> : undefined,
+                      } : undefined}>
+                      {m.text}
+                    </CoachBubble>
+                  ))}
+              </div>
             </div>
-            <MoveList moves={sans.map((s) => ({ san: s }))} active={sans.length - 1} startsBlack={startFen.split(' ')[1] === 'b'}
-              startNumber={Number(startFen.split(' ')[5] ?? 1)} className="play-moves h-[200px]" />
+            <div className="flex flex-col gap-1 min-[1100px]:flex-[2_1_0%] min-h-0">
+              <MoveList
+                moves={sans.map((s, i) => ({ san: s, rating: showBadges && ratings[i] && LIST_RATINGS.has(ratings[i]!) ? ratings[i]! : undefined }))}
+                active={sans.length - 1}
+                onPick={showTips ? (i) => explainPly(i) : undefined}
+                startsBlack={startFen.split(' ')[1] === 'b'}
+                startNumber={Number(startFen.split(' ')[5] ?? 1)}
+                className="play-moves h-[180px] min-[1100px]:h-auto min-[1100px]:flex-1 min-h-0"
+              />
+              {showTips && ratings.some(Boolean) && <span className="text-[13px] text-muted px-1 shrink-0">{t.play.tapMoveHint}</span>}
+            </div>
             {end ? (
-              <div className="play-actions grid grid-cols-2 gap-2.5">
+              <div className="play-actions grid grid-cols-2 gap-2.5 shrink-0">
                 <PrimaryButton color="cobalt" small disabled={!end.game} onClick={() => end.game && navigate(`/review/${end.game.id}`)}>{t.play.reviewGame}</PrimaryButton>
                 <SecondaryButton onClick={() => startGame(startFenParam ?? undefined)}>{t.play.again}</SecondaryButton>
               </div>
             ) : (
-              <div className="play-actions grid grid-cols-3 gap-2.5 items-start">
+              <div className="play-actions grid grid-cols-[1fr_1.35fr_1fr] gap-2.5 items-start shrink-0">
                 <SecondaryButton onClick={resign} style={confirmResign ? { borderColor: 'var(--bad)', color: 'var(--bad-text)' } : undefined}>
                   {confirmResign ? `${t.play.resign}?` : t.play.resign}
                 </SecondaryButton>
@@ -444,17 +563,34 @@ export default function Play() {
         }
       />
       {end && showEnd && (
-        <Modal label={won ? t.play.youWon : end.result === '1/2-1/2' ? t.play.draw : t.play.youLost} onClose={() => setShowEnd(false)}>
+        <Modal label={endTitle} onClose={() => setShowEnd(false)}>
           <div className="flex flex-col items-center text-center gap-3">
-            <Tico mood={won ? 'cheer' : end.result === '1/2-1/2' ? 'hi' : end.reason === 'time' ? 'time' : 'oops'} size={110} />
-            <h2 className="h1 !text-[40px]">{won ? t.play.youWon : end.result === '1/2-1/2' ? t.play.draw : t.play.youLost}</h2>
-            <p className="text-muted">{t.play.reason[end.reason]} · {end.result}</p>
+            <Tico mood={won ? 'cheer' : isStalemate ? 'oops' : end.result === '1/2-1/2' ? 'hi' : end.reason === 'time' ? 'time' : 'oops'} size={110} />
+            <h2 className="h1 !text-[40px]">{endTitle}</h2>
+            {isStalemate ? (
+              <>
+                <Chip bg="var(--sun)" fg="#221C18" className="num !text-[15px] !px-3 !py-1.5">{t.play.draw} · {end.result}</Chip>
+                <p className="rounded-[12px] px-4 py-3 text-[15px] leading-snug text-ink"
+                  style={{ background: 'var(--sun-tint)', border: '2px solid var(--sun)' }}>
+                  {t.play.stalemateExplain(stalemateOpp)}
+                </p>
+              </>
+            ) : (
+              <p className="text-muted">{t.play.reason[end.reason]} · {end.result}</p>
+            )}
             {end.game?.ratingDelta !== undefined && (
               <p className="num text-[18px]" style={{ color: end.game.ratingDelta >= 0 ? 'var(--good-text)' : 'var(--bad-text)' }}>{t.play.ratingChange(end.game.ratingDelta)}</p>
             )}
             <div className="w-full flex flex-col gap-2.5 mt-2">
               <PrimaryButton color="cobalt" disabled={!end.game} onClick={() => end.game && navigate(`/review/${end.game.id}`)}>{t.play.reviewGame}</PrimaryButton>
               <SecondaryButton onClick={() => startGame(startFenParam ?? undefined)}>{t.play.again}</SecondaryButton>
+              {startFenParam && <BackLink to="/learn/endgames" label={t.endgames.title} />}
+              {isStalemate && (
+                <button type="button" onClick={() => setShowEnd(false)}
+                  className="text-[15px] font-extrabold text-muted hover:text-ink cursor-pointer py-1 transition-colors">
+                  {t.play.viewBoard}
+                </button>
+              )}
             </div>
           </div>
         </Modal>
@@ -463,7 +599,16 @@ export default function Play() {
   );
 }
 
-interface ChatMsg { id: number; text: string; who: 'bot' | 'otto' }
+interface ChatMsg {
+  id: number;
+  text: string;
+  who: 'bot' | 'otto';
+  plyKey?: string;
+  rating?: MoveRating;
+  title?: string;
+  bestSan?: string | null;
+  tint?: string;
+}
 
 const WIDE = 1100;
 
@@ -474,23 +619,29 @@ const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => se
 const SETTLE_MS = 350;
 /** Ratings worth a longer look before the bot replies. */
 const NOTABLE = new Set<MoveRating>(['brilliant', 'great', 'miss', 'mistake', 'blunder']);
+/** Weak move ratings that the character explains automatically in real time. */
+const WEAK = new Set<MoveRating>(['inaccuracy', 'mistake', 'miss', 'blunder']);
+/** Ratings shown as badges beside moves in the live move list (matches Review). */
+const LIST_RATINGS = new Set<MoveRating>(['book', 'brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'miss', 'blunder']);
 
 /**
- * Board column and a panel beside it (360px, 400px on large screens); stacks under 1100px.
+ * Board column and a shared responsive side panel. Stacks under 1100px.
  * The board grows as large as the window allows: as wide as the space next to the panel
  * and as tall as the screen below its top edge, after the bars and controls around it.
  */
-export function Layout({ board, panel }: { board: ReactNode; panel: ReactNode }) {
+export function Layout({ board, panel, playBoard = false }: { board: ReactNode; panel: ReactNode; playBoard?: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const colRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [colW, setColW] = useState<number | null>(null);
+  const [panelH, setPanelH] = useState<number | null>(null);
   useWidePage(rootRef);
 
   useLayoutEffect(() => {
     const root = rootRef.current, col = colRef.current;
     if (!root || !col) return;
     const fit = () => {
+      const isWide = window.innerWidth >= WIDE;
       const boardEl = col.querySelector<HTMLElement>('.board');
       const page = root.closest<HTMLElement>('.page');
       const padBottom = page ? parseFloat(getComputedStyle(page).paddingBottom) || 0 : 16;
@@ -499,11 +650,14 @@ export function Layout({ board, panel }: { board: ReactNode; panel: ReactNode })
       const extraW = c.width - b.width, extraH = c.height - b.height;
       const top = root.getBoundingClientRect().top + window.scrollY;
       const gap = parseFloat(getComputedStyle(root).columnGap) || 0;
-      const availW = root.clientWidth - (window.innerWidth >= WIDE ? (panelRef.current?.offsetWidth ?? 0) + gap : 0);
-      const availH = window.innerHeight - top - padBottom - extraH;
+      const availW = root.clientWidth - (isWide ? (panelRef.current?.offsetWidth ?? 0) + gap : 0);
+      const maxH = Math.max(360, Math.floor(window.innerHeight - top - padBottom));
+      const availH = maxH - extraH;
       const size = Math.max(Math.min(280, availW - extraW), Math.min(availW - extraW, availH));
       const next = Math.floor(size + extraW);
+      const nextH = isWide ? Math.min(maxH, Math.floor(size + extraH)) : null;
       setColW((w) => (w !== null && Math.abs(w - next) < 2 ? w : next));
+      setPanelH((h) => (nextH === null ? null : h !== null && Math.abs(h - nextH) < 2 ? h : nextH));
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -514,9 +668,10 @@ export function Layout({ board, panel }: { board: ReactNode; panel: ReactNode })
   }, []);
 
   return (
-    <div ref={rootRef} className="board-layout flex flex-col min-[1100px]:flex-row gap-6 items-center min-[1100px]:items-start min-[1100px]:justify-center">
+    <div ref={rootRef} className={`${playBoard ? 'play-layout ' : ''}board-layout flex flex-col min-[1100px]:flex-row gap-6 items-center min-[1100px]:items-start min-[1100px]:justify-center`}>
       <div ref={colRef} className="board-col flex flex-col gap-3 shrink-0 max-w-full" style={{ width: colW ?? '100%' }}>{board}</div>
-      <div ref={panelRef} className="w-full min-[1100px]:w-[320px] min-[1400px]:w-[360px] min-[1500px]:w-[400px] min-[1100px]:shrink-0 max-w-[700px]">{panel}</div>
+      <div ref={panelRef} className="board-panel w-full min-[1100px]:shrink-0 max-w-[700px]"
+        style={panelH ? { ['--panel-h' as string]: `${panelH}px` } : undefined}>{panel}</div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square, type Move, type PieceSymbol } from 'chess.js';
 import type { Arrow, MoveRating } from '../lib/types';
+import RatingBadge, { type BadgeKind } from './RatingBadge';
 import { RATING_META } from '../lib/ratingMeta';
 import { t } from '../content/strings';
 import PieceArt, { type PieceReaction } from './PieceArt';
@@ -21,6 +22,7 @@ export interface BoardProps {
   lastMoveRating?: MoveRating | null;
   check?: string | null;
   mate?: string | null;
+  stalemate?: string | null;
   interactive?: boolean;
   /** Which side the player may move. Defaults to the side to move. */
   movable?: 'w' | 'b' | 'both';
@@ -139,6 +141,9 @@ function moveCues(prev: Placed[], next: Placed[], fen: string, endOnMate: boolea
     const king = next.find((p) => p.type === 'k' && p.color === c!.turn());
     if (c.isCheckmate() && endOnMate) return [...cues, ...endCues(next, c.turn() === 'w' ? 'b' : 'w')];
     if (king) cues.push({ id: king.id, name: 'check', delay: 150 });
+  } else if (c?.isStalemate()) {
+    const king = next.find((p) => p.type === 'k' && p.color === c!.turn());
+    if (king) cues.push({ id: king.id, name: 'fright', delay: 150 });
   }
   return cues;
 }
@@ -178,7 +183,7 @@ export default function Board(props: BoardProps) {
 }
 
 function BoardImpl({
-  fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate,
+  fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate, stalemate,
   interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, className = '', label = t.a11y.board,
 }: BoardProps) {
   const flip = orientation === 'black';
@@ -413,6 +418,7 @@ function BoardImpl({
           {rated && (sq === lastMove!.from || sq === lastMove!.to) && sel !== sq && <div className="rate-tint" />}
           {dropOk && hoverSq === sq && <div className="drop-target" />}
           {(check === sq || mate === sq) && <div className="check-glow" />}
+          {stalemate === sq && <div className="stalemate-glow" />}
           {c === 0 && <span className="coord rank">{sq[1]}</span>}
           {r === 7 && <span className="coord file">{sq[0]}</span>}
           {dotSet.has(sq) && (occupied ? <span className="ring" /> : <span className="dot" />)}
@@ -422,11 +428,12 @@ function BoardImpl({
     }
   }
 
-  const badgeEl = (sq: string, bg: string, fg: string, text: string, title: string) => {
+  const badgeEl = (sq: string, kind: BadgeKind) => {
     const { c, r } = sqToRC(sq, flip);
     return (
-      <div className="board-badge" style={{ left: `${c * 12.5}%`, top: `${r * 12.5}%` }} key={`b-${sq}-${text}`}>
-        <span style={{ background: bg, color: fg, fontSize: text.length > 1 ? '2.3cqw' : '2.8cqw', ...(r === 0 ? { top: '0.3cqw' } : {}), ...(c === 7 ? { right: '0.3cqw' } : {}) }} title={title} role="img" aria-label={title}>{text}</span>
+      <div className="board-badge" key={`b-${sq}-${kind}`}
+        style={{ left: `${(c + 1) * 12.5 - (c === 7 ? 5.5 : 3.6)}%`, top: `${r * 12.5 + (r === 0 ? 0.3 : -1.6)}%` }}>
+        <RatingBadge rating={kind} size="5.2cqw" />
       </div>
     );
   };
@@ -446,7 +453,7 @@ function BoardImpl({
     <div className={`board-wrap ${className}`}>
       <div
         ref={boardRef}
-        className={`board ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
+        className={`board ${interactive ? 'interactive' : ''} ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
         role="application"
         aria-label={`${label}. ${interactive ? t.a11y.keys : ''}`}
         tabIndex={interactive ? 0 : -1}
@@ -505,9 +512,10 @@ function BoardImpl({
             })}
           </svg>
         )}
-        {!badge && rated && lastMove && badgeEl(lastMove.to, rated.color, RATING_META[lastMoveRating!].fg, rated.icon, rated.label)}
-        {badge && badgeEl(badge.square, RATING_META[badge.kind].color, RATING_META[badge.kind].fg, RATING_META[badge.kind].icon, RATING_META[badge.kind].label)}
-        {mate && badgeEl(mate, 'var(--bad)', '#fff', '#', t.a11y.checkmate)}
+        {!badge && lastMoveRating && lastMove && badgeEl(lastMove.to, lastMoveRating)}
+        {badge && badgeEl(badge.square, badge.kind)}
+        {mate && badgeEl(mate, 'checkmate')}
+        {stalemate && badgeEl(stalemate, 'stalemate')}
         {promo && (
           <div className="promo" onPointerDown={(e) => e.stopPropagation()}>
             <div className="promo-box" role="dialog" aria-label={t.a11y.choosePiece}>
@@ -573,6 +581,12 @@ export function mateSquare(fen: string): string | null {
   try {
     const c = new Chess(fen);
     return c.isCheckmate() ? kingSquare(c, c.turn()) : null;
+  } catch { return null; }
+}
+export function stalemateSquare(fen: string): string | null {
+  try {
+    const c = new Chess(fen);
+    return c.isStalemate() ? kingSquare(c, c.turn()) : null;
   } catch { return null; }
 }
 function kingSquare(c: Chess, color: 'w' | 'b'): string | null {

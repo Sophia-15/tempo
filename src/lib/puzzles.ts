@@ -73,16 +73,16 @@ export const THEME_LABELS: Record<string, string> = t.puzzles.themes;
 export const CUSTOM_THEMES = ['fork', 'pin', 'skewer', 'discoveredAttack', 'hangingPiece', 'sacrifice', 'deflection', 'backRankMate', 'mateIn1', 'mateIn2', 'promotion', 'endgame'];
 
 /** Solve rate per theme, for themes with enough attempts. */
-export function themeStats(attempts: PuzzleAttempt[], min = 4): { theme: string; pct: number; n: number }[] {
+export function themeStats(attempts: PuzzleAttempt[], min = 4): { theme: string; pct: number; solved: number; n: number }[] {
   const by = new Map<string, { s: number; n: number }>();
   for (const a of attempts) {
-    for (const th of a.themes ?? []) {
-      if (!THEME_LABELS[th] || GENERIC.has(th)) continue;
+    for (const th of new Set(a.themes ?? [])) {
+      if (!Object.hasOwn(THEME_LABELS, th) || (GENERIC.has(th) && !CUSTOM_THEMES.includes(th))) continue;
       const v = by.get(th) ?? { s: 0, n: 0 };
       v.n++; if (a.solved && !a.usedHint) v.s++;
       by.set(th, v);
     }
   }
-  return [...by.entries()].filter(([, v]) => v.n >= min).map(([theme, v]) => ({ theme, pct: Math.round((v.s / v.n) * 100), n: v.n }))
+  return [...by.entries()].filter(([, v]) => v.n >= min).map(([theme, v]) => ({ theme, solved: v.s, pct: Math.round((v.s / v.n) * 100), n: v.n }))
     .sort((a, b) => a.pct - b.pct);
 }

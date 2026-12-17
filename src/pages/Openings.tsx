@@ -1,3 +1,4 @@
+import StudyCard, { StudyGrid } from '../components/StudyCard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
@@ -5,7 +6,7 @@ import { explainMove, explainShort } from '../lib/explainMove';
 import { BookOpen, ChevronLeft, ChevronRight, Plus, Puzzle as PuzzleIcon, Search } from 'lucide-react';
 import Board, { type BoardMove } from '../components/Board';
 import { Layout } from './Play';
-import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, SideChip, Tico } from '../components/ui';
+import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
 import { fenAfter } from '../content/openings';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
@@ -64,6 +65,17 @@ function MoveList({ moves, selected, onPick }: { moves: string[]; selected: numb
 
 const numbered = (moves: string[], from = 0) => moves.map((m, i) => ((from + i) % 2 === 0 ? `${(from + i) / 2 + 1}.${m}` : m)).join(' ');
 
+const TINT_ACCENT: Record<string, string> = {
+  'var(--sun-tint)': 'var(--sun)',
+  'var(--coral-tint)': 'var(--coral)',
+  'var(--good-tint)': 'var(--good)',
+  'var(--teal-tint)': 'var(--teal)',
+  'var(--berry-tint)': 'var(--berry)',
+  'var(--violet-tint)': 'var(--violet)',
+  'var(--cobalt-tint)': 'var(--cobalt)',
+};
+const accentOf = (tint: string) => TINT_ACCENT[tint] ?? 'var(--line-strong)';
+
 /** Three rows of four on wide screens: few enough boards to keep the page light. */
 const PER_PAGE = 12;
 
@@ -114,20 +126,23 @@ export default function Openings() {
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div>
           <h1 className="h1">{t.openings.title}</h1>
+          <p className="text-[18px] text-ink-2 mt-1">{t.openings.sub(reps.length)}</p>
         </div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <label className="flex items-center gap-2 px-4 min-h-[48px] rounded-[10px] bg-card" style={{ border: '2px solid var(--line)' }}>
+        <div className="w-full flex items-center gap-2.5 flex-wrap">
+          <label className="flex items-center gap-2 px-4 min-h-[48px] rounded-[10px] bg-card flex-1 basis-[220px] min-w-0 border-2 border-line focus-within:border-ink">
             <Search size={18} aria-hidden className="text-muted" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.openings.search} aria-label={t.openings.search}
-              className="bg-transparent outline-none text-[16px] font-semibold w-[160px]" />
+              className="bg-transparent outline-none text-[16px] font-semibold w-full min-w-0" />
           </label>
-          {(['all', 'w', 'b'] as Filter[]).map((f) => <Pill key={f} on={filter === f} onClick={() => setFilter(f)}>{t.openings.filters[f]}</Pill>)}
-          <PrimaryButton color="ink" small onClick={() => setAdding(true)} className="!mb-0"><Plus size={20} aria-hidden />{t.openings.add}</PrimaryButton>
+          <div className="grid grid-cols-3 gap-2 max-sm:w-full">
+            {(['all', 'w', 'b'] as Filter[]).map(f => <Pill key={f} className="!px-2" on={filter === f} onClick={() => setFilter(f)}>{t.openings.filters[f]}</Pill>)}
+          </div>
+          <PrimaryButton color="ink" small onClick={() => setAdding(true)} className="!mb-0 max-sm:w-full"><Plus size={20} aria-hidden />{t.openings.add}</PrimaryButton>
         </div>
       </div>
-      <div className="grid grid-cols-1 min-[600px]:grid-cols-2 min-[1100px]:grid-cols-4 gap-4">
+      <StudyGrid>
         {visible.map((r) => <RepCard key={r.id} rep={r} onOpen={() => setParams({ o: r.id })} />)}
-      </div>
+      </StudyGrid>
       {pages > 1 && <Pager page={current} pages={pages} onGo={go} />}
       {adding && <AddOpening onClose={() => setAdding(false)} />}
     </div>
@@ -138,18 +153,14 @@ function RepCard({ rep, onOpen }: { rep: Repertoire; onOpen: () => void }) {
   const srs = useStore((s) => s.srs);
   const [tier] = useTier(rep.id);
   const p = progressOf(rep, tier, srs);
+  const moves = rep.key.trim() ? numbered(rep.key.trim().split(/\s+/)) : undefined;
   return (
-    <button type="button" onClick={onOpen} className="tint-card !p-4 flex flex-col gap-3 text-left cursor-pointer hover:-translate-y-0.5 transition-transform" style={{ background: rep.tint }}>
-      <Board fen={fenAfter(rep.key)} orientation={rep.side === 'w' ? 'white' : 'black'} label={t.a11y.keyPosition(rep.name)} still />
-      <div className="flex items-start justify-between gap-2">
-        <span className="h2 !text-[22px]">{rep.name}</span>
-        <SideChip side={rep.side} />
+    <StudyCard title={rep.name} fen={fenAfter(rep.key)} side={rep.side} notation={moves} tint={rep.tint} accent={accentOf(rep.tint)} onOpen={onOpen}>
+      <div className="mt-auto pt-1 flex flex-col gap-1.5">
+        <span className="text-[13px] text-muted font-bold">{t.openings.learned(p.seen, p.total)}</span>
+        <ProgressBar value={p.total ? p.seen / p.total : 0} color="var(--good)" />
       </div>
-      <div className="flex items-center gap-3">
-        <ProgressBar value={p.seen / p.total} color="var(--ink)" className="flex-1" />
-        <span className="text-[15px] font-extrabold num">{p.seen}/{p.total}</span>
-      </div>
-    </button>
+    </StudyCard>
   );
 }
 
@@ -213,7 +224,7 @@ function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
       <SecondaryButton onClick={onBack} className="self-start">{t.openings.all}</SecondaryButton>
       <Layout board={<Board fen={fenAfter(selLine ? selLine.moves : rep.key)} orientation={orientation} label={t.a11y.keyPosition(rep.name)} />} panel={
         <div className="flex flex-col gap-4">
-          <div className="tint-card !p-5 flex flex-col gap-3" style={{ background: rep.tint }}>
+          <div className="tint-card !p-5 flex flex-col gap-3" style={{ background: `color-mix(in srgb, ${rep.tint} 55%, var(--card))`, border: '2px solid var(--line)' }}>
             <div>
               <div className="label text-muted">{t.openings.playAs(sideName)}</div>
               <h1 className="h2 !text-[30px]">{rep.name}</h1>
@@ -231,13 +242,13 @@ function Detail({ rep, onBack }: { rep: Repertoire; onBack: () => void }) {
               </div>
             )}
             <div className="flex items-center gap-3">
-              <ProgressBar value={p.seen / p.total} color="var(--ink)" className="flex-1" />
+              <ProgressBar value={p.seen / p.total} color="var(--good)" className="flex-1" />
               <span className="text-[15px] font-extrabold">{t.openings.learned(p.seen, p.total)}</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <ModeTile icon={<BookOpen aria-hidden />} color="var(--cobalt)" title={t.openings.modes.learn} sub={t.openings.modes.learnSub(fresh.length)}
+            <ModeTile icon={<BookOpen aria-hidden />} color="var(--coral)" title={t.openings.modes.learn} sub={t.openings.modes.learnSub(fresh.length)}
               disabled={!fresh.length} onClick={() => setView({ kind: 'train', queue: fresh.slice(0, LEARN_BATCH) })} />
             {!rep.custom && <ModeTile icon={<PuzzleIcon aria-hidden />} color="var(--teal)" title={t.openings.modes.puzzles} sub={t.openings.modes.puzzlesSub} to={`/puzzles/opening?rep=${rep.id}`} />}
           </div>
@@ -391,7 +402,7 @@ function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; on
   const showArrow = expected && feedback && feedback.kind !== 'checking';
   const arrows: Arrow[] = showArrow && expected ? [{ from: expected.from, to: expected.to, color: 'var(--arrow-best)' }] : [];
   const highlights = expected ? [expected.from] : [];
-  const tint = done ? (done.grade === 1 ? 'var(--bad-tint)' : 'var(--good-tint)') : feedback?.kind === 'bad' ? 'var(--bad-tint)' : feedback?.kind === 'alt' ? 'var(--sun-tint)' : 'var(--cobalt-tint)';
+  const tint = done ? (done.grade === 1 ? 'var(--bad-tint)' : 'var(--good-tint)') : feedback?.kind === 'bad' ? 'var(--bad-tint)' : feedback?.kind === 'alt' ? 'var(--sun-tint)' : 'var(--card-soft)';
 
   return (
     <div className="flex flex-col gap-5">

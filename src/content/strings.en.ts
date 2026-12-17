@@ -17,7 +17,7 @@ export const strings = {
   nav: {
     home: 'Home', play: 'Play', puzzles: 'Puzzles', learn: 'Learn', progress: 'Progress',
     playCharacter: 'Play a character', characters: 'Characters', review: 'Game review',
-    lessons: 'Lessons', openings: 'Openings', scenarios: 'Scenarios',
+    lessons: 'Lessons', openings: 'Openings', endgames: 'Endgames', analysis: 'Analysis board',
     overview: 'Overview', settings: 'Settings',
     menu: 'Open menu', close: 'Close menu',
   },
@@ -73,22 +73,82 @@ export const strings = {
     thinking: 'Thinking…',
     reviewGame: 'Review game', again: 'Play again',
     youWon: 'You won!', youLost: 'You lost', draw: 'Draw',
+    stalemate: 'Stalemate!', stalemateLabel: 'Stalemate',
+    stalemateExplain: (opp: string | null) =>
+      opp
+        ? `${opp} has no legal moves and their king isn’t in check, so the game ends in a draw.`
+        : 'You have no legal moves and your king isn’t in check, so the game ends in a draw.',
+    stalemateCoach: (opp: string | null) =>
+      opp
+        ? `Stalemate! ${opp} isn’t in check, but has no legal moves. That’s an automatic draw.`
+        : 'Stalemate! You’re not in check, but you have no legal moves. That’s an automatic draw.',
+    viewBoard: 'Look at the board',
     reason: { mate: 'by checkmate', resign: 'by resignation', time: 'on time', stalemate: 'by stalemate', draw: 'by agreement', unfinished: 'unfinished' } as Record<string, string>,
     ratingChange: (d: number) => `${d >= 0 ? '+' : ''}${d} rating`,
     confirmResign: 'Resign this game?',
     practice: 'Practice position, unrated',
+    liveReview: 'Live review', liveBadges: 'Badges', liveTips: 'Tips', liveEvalBar: 'Eval bar',
+    tapMoveHint: 'Tap any move to hear why.',
+    bestWas: (san: string) => `Best: ${san}`,
+    whyBad: {
+      stalemate: 'That stalemates the position, turning a win into a draw.',
+      mateIn1: (ref: string) => `That walks straight into checkmate with ${ref}.`,
+      mateIn: (n: number, ref: string) => `That allows forced checkmate in ${n}, starting with ${ref}.`,
+      missedMate1: (best: string, isPlayer: boolean) => `${isPlayer ? 'You' : 'I'} missed checkmate in one with ${best}!`,
+      missedMate: (n: number, best: string, isPlayer: boolean) => `${isPlayer ? 'You' : 'I'} missed a forced mate in ${n}, starting with ${best}.`,
+      badCapture: (piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `Taking on ${sq} loses ${isPlayer ? 'your' : 'my'} ${PIECE[piece]} to ${ref}.`,
+      hangingMoved: (piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `That leaves ${isPlayer ? 'your' : 'my'} ${PIECE[piece]} on ${sq} hanging, and ${ref} can take it.`,
+      badTrade: (piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `That puts ${isPlayer ? 'your' : 'my'} ${PIECE[piece]} on ${sq} into a losing trade. ${ref} wins material.`,
+      droppedDefender: (from: string, piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `Moving from ${from} stops defending ${isPlayer ? 'your' : 'my'} ${PIECE[piece]} on ${sq}, so ${ref} takes it.`,
+      leftHanging: (piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `That leaves ${isPlayer ? 'your' : 'my'} ${PIECE[piece]} on ${sq} undefended, and ${ref} wins it.`,
+      underAttack: (piece: PieceSymbol, sq: string, ref: string, isPlayer: boolean) =>
+        `${isPlayer ? 'Your' : 'My'} ${PIECE[piece]} on ${sq} was under fire, so ${ref} wins it.`,
+      allowsFork: (ref: string, t1: PieceSymbol, t2: PieceSymbol, isPlayer: boolean) =>
+        `That allows a fork with ${ref}, hitting ${isPlayer ? 'your' : 'my'} ${PIECE[t1]} and ${PIECE[t2]} at once.`,
+      allowsPin: (ref: string, a: PieceSymbol, sq: string, b: PieceSymbol, isPlayer: boolean) =>
+        `That allows ${ref}, pinning ${isPlayer ? 'your' : 'my'} ${PIECE[a]} on ${sq} to ${isPlayer ? 'your' : 'my'} ${PIECE[b]}.`,
+      allowsSkewer: (ref: string, a: PieceSymbol, b: PieceSymbol, isPlayer: boolean) =>
+        `That allows ${ref}, skewering ${isPlayer ? 'your' : 'my'} ${PIECE[a]} and ${PIECE[b]}.`,
+      checkWins: (ref: string) => `That runs into ${ref} with check and loses material.`,
+      kingExposed: (ref: string) => `That leaves the king exposed to ${ref}.`,
+      attackWins: (ref: string, target: PieceSymbol, sq: string, isPlayer: boolean) =>
+        `That lets ${ref} attack ${isPlayer ? 'your' : 'my'} ${PIECE[target]} on ${sq} and win material.`,
+      losesMaterial: (ref: string) => `After ${ref}, that ends up losing material.`,
+      missedCapture: (best: string, captured: PieceSymbol, sq: string, isPlayer: boolean) =>
+        `${isPlayer ? 'You' : 'I'} missed ${best}, which won the ${PIECE[captured]} on ${sq}.`,
+      missedFork: (best: string, t1: PieceSymbol, t2: PieceSymbol, isPlayer: boolean) =>
+        `${isPlayer ? 'You' : 'I'} missed a fork with ${best}, hitting the ${PIECE[t1]} and ${PIECE[t2]}.`,
+      missedPin: (best: string, a: PieceSymbol, b: PieceSymbol, isPlayer: boolean) =>
+        `${isPlayer ? 'You' : 'I'} missed ${best}, pinning the ${PIECE[a]} to the ${PIECE[b]}.`,
+      dropsPawn: (sq: string, ref: string) => `That drops the pawn on ${sq} to ${ref}.`,
+      strongerBecause: (best: string, reason: string) => `${best} was stronger: it ${reason[0].toLowerCase()}${reason.slice(1)}.`,
+      letsReply: (ref: string) => `That lets ${ref} take the edge.`,
+      betterWas: (best: string) => `${best} was better.`,
+      solidMove: (san: string, why: string) => (why ? `${san}: ${why}` : `${san} was a solid choice here.`),
+    },
   },
   review: {
     startReview: 'Start review', analysing: (p: number) => `Otto is studying the game… ${p}%`,
     accuracy: 'accuracy', showBest: 'Show best', hideBest: 'Hide best', next: 'Next', finish: 'Finish',
+    equal: 'Equal', filters: 'Filters', breakdown: 'Move ratings',
+    performance: 'Game rating',
+    performanceHint: 'Tempo estimates playing strength from move quality in this game. It needs five moves per player outside opening theory and forced replies. This estimate does not change your rating.',
     summary: 'Summary', prev: 'Previous moment', nextM: 'Next moment', last: 'Last moment',
+    play: 'Play', pause: 'Pause', pauseOnMoments: 'Pause on key moments', keyMoment: 'Key moment',
+    moveOf: (i: number, n: number) => `Move ${i} of ${n}`,
+    firstMove: 'First move', prevMove: 'Previous move', nextMove: 'Next move', lastMove: 'Last move',
     counts: ['Brilliant', 'Great', 'Best', 'Book', 'Mistake', 'Blunder'],
     notFound: 'That game could not be found.',
     pick: 'Pick a game to review',
     noGames: 'No games to review yet. Play a character first!',
     moment: (i: number, n: number) => `Moment ${i} of ${n}`,
-    import: 'Import PGN',
-    importTitle: 'Import a game',
+    import: 'Import games',
+    importTitle: 'Import games',
     importSub: 'Paste a PGN from chess.com, Lichess or anywhere else, or upload a .pgn file.',
     upload: 'Upload .pgn',
     paste: 'PGN',
@@ -104,7 +164,7 @@ export const strings = {
     resultShort: { won: 'Won', draw: 'Draw', lost: 'Lost' },
     story: (o: { open: boolean; draw: boolean; won: boolean; opp: string; n: number; how: string; brilliant: string | null; blunders: number }) => {
       let s = o.open ? `An unfinished game with ${o.opp}, ${moves(o.n)} long.`
-        : o.draw ? `A draw with ${o.opp} after ${moves(o.n)}.`
+        : o.draw ? `A draw ${o.how} with ${o.opp} after ${moves(o.n)}.`
         : o.won ? `Hoo! You beat ${o.opp} ${o.how} in ${moves(o.n)}.`
         : `${o.opp} won ${o.how} after ${moves(o.n)}.`;
       if (o.brilliant) s += ` Your ${o.brilliant} was brilliant.`;
@@ -118,9 +178,18 @@ export const strings = {
     inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Miss', blunder: 'Blunder',
   } as Record<MoveRating, string>,
   /** Otto's line for one reviewed move. `mv` is "12.Nf3", `mateIn` is set when the best line mates for the mover. */
-  coach: (m: { rating: MoveRating; san: string; bestSan: string; mv: string; isPlayer: boolean; mateIn: number | null }): { title: string; text: string } => {
+  coach: (m: { rating: MoveRating; san: string; bestSan: string; mv: string; isPlayer: boolean; mateIn: number | null; stalemate?: boolean }): { title: string; text: string } => {
     const who = m.isPlayer ? 'You' : 'They';
     if (m.san.includes('#')) return { title: `${m.san} is checkmate`, text: m.isPlayer ? 'Game over, and well played. The king has nowhere to go.' : 'Game over. Look back at the moves before it to see where the net closed.' };
+    if (m.stalemate) {
+      const threw = (m.rating === 'blunder' || m.rating === 'mistake' || m.rating === 'miss') && m.bestSan !== m.san;
+      return {
+        title: `${m.san} is stalemate`,
+        text: threw
+          ? `Stalemate! The other side isn’t in check, but has no legal moves, turning a winning game into a draw. ${m.bestSan} kept the win.`
+          : 'Stalemate! The other side isn’t in check, but has no legal moves, so the game ends in a draw.',
+      };
+    }
     switch (m.rating) {
       case 'book': return { title: `${m.san} is a book move`, text: `${m.mv} is well-known opening theory. Good to know it!` };
       case 'forced': return { title: `${m.san} was forced`, text: 'It was the only legal move.' };
@@ -159,6 +228,14 @@ export const strings = {
     },
   },
   puzzles: {
+    themeChart: 'Puzzle results by theme', strength: 'Strength',
+    themeHint: 'Solved without hints across all modes. Click any point or row to practise that theme.',
+    themeEmpty: 'Solve puzzles to see which themes you handle well and which to practise next.',
+    themeRadarNeed: 'Solve puzzles across 3 or more themes to unlock the radar view.',
+    themeAvg: (pct: number) => `Avg ${pct}%`,
+    themeInspect: 'Hover a point to inspect',
+    themeLegend: { strong: 'Strong (75%+)', steady: 'Steady (50–74%)', focus: 'Focus (<50%)', few: 'Under 4 tries' },
+    allThemes: 'Show all themes', lessThemes: 'Show fewer themes',
     title: 'Puzzles',
     ratingLine: (pct: number | null) => `puzzle rating${pct === null ? '' : ` · ${pct}% solved`}`,
     diff: { standard: 'Standard', hard: 'Hard', extra: 'Extra hard', random: 'Random' },
@@ -224,14 +301,13 @@ export const strings = {
     min: (n: number) => `${n} min`,
     withTeacher: (name: string, level: string) => `with ${name} · ${level}`,
     tools: {
-      scenarios: ['Scenarios', 'Real positions with one idea to find.'],
       endgames: ['Endgames', 'Play key endings against the engine.'],
       analysis: ['Analysis board', 'Paste a PGN or FEN, set up any position.'],
       openings: ['Openings', 'Your repertoire, trained with spaced repetition.'],
     },
     check: 'Check', pageOf: (i: number, n: number) => `${i} / ${n}`,
     yourTurn: 'Your turn. Make the move on the board.',
-    wellDone: 'Well done!', tryAgain: 'Not that one. Try again.',
+    good: 'Good. Keep going.', wellDone: 'Well done!', tryAgain: 'Not that one. Try again.',
     courseDone: 'Course complete!', backToLearn: 'Back to Learn', nextCourse: 'Next course',
   },
   openings: {
@@ -315,17 +391,6 @@ export const strings = {
       it: (text: string) => `It ${text[0].toLowerCase()}${text.slice(1)}`,
     },
   },
-  scenarios: {
-    title: 'Scenarios',
-    solved: (a: number, b: number) => `${a} / ${b} solved`,
-    youPlay: (side: string) => `You play ${side}`,
-    start: 'Your move! Look for a forcing move.',
-    good: 'Good. Keep going.',
-    wrong: 'Not quite. Reset and look again.',
-    done: 'Checkmate!', solvedIt: 'Solved!',
-    next: 'Next scenario',
-    sets: { traps: 'Opening traps', tactics: 'Tactics', mates: 'Checkmates', endgames: 'Endgames', defence: 'Defence' } as Record<string, string>,
-  },
   characters: {
     title: 'Meet your opponents',
     sub: 'Eight characters, eight levels. Each one plays, and talks, in their own way.',
@@ -359,8 +424,12 @@ export const strings = {
     beat: (name: string) => `Beat ${name}`,
   },
   analysis: {
+    targetDepth: 'Target depth',
+    position: 'Load position', moves: 'Moves', white: 'White to move', black: 'Black to move',
+    hint: 'Make a move or load a position to explore a line.', thinking: 'Evaluating…', unavailable: 'Engine unavailable',
     title: 'Analysis board', paste: 'Paste a PGN or FEN', load: 'Load', start: 'Start position', flip: 'Flip board',
     invalid: 'That does not look like a PGN or FEN.', engine: 'Engine', best: 'Best line',
+    stalemate: 'Stalemate · Draw (1/2-1/2)', checkmate: 'Checkmate',
   },
   endgames: {
     title: 'Endgames', sub: 'Key endings to play out against the engine.', play: 'Play it',
@@ -375,8 +444,8 @@ export const strings = {
   /** Screen-reader labels. */
   a11y: {
     board: 'Chess board', mainNav: 'Main', menu: 'Menu', home: 'Tempo home', prevMove: 'Previous move', nextMove: 'Next move',
-    opponent: 'Opponent', difficulty: 'Difficulty', time: 'Time', timeLeft: 'Time left', scenarioSets: 'Scenario sets',
-    evaluation: 'Evaluation', evalGraph: 'Evaluation over the game', choosePiece: 'Choose a piece', checkmate: 'Checkmate',
+    opponent: 'Opponent', difficulty: 'Difficulty', time: 'Time', timeLeft: 'Time left',
+    evaluation: 'Evaluation', evalGraph: 'Evaluation over the game', choosePiece: 'Choose a piece', checkmate: 'Checkmate', stalemate: 'Stalemate',
     evalText: (pct: number, score: string) => `White ${pct}% to win, ${score}`,
     pieceAlt: (color: 'w' | 'b', p: PieceSymbol) => `${SIDE[color]} ${PIECE[p]}`,
     promoteTo: (p: PieceSymbol) => `Promote to ${PIECE[p]}`,
@@ -387,7 +456,7 @@ export const strings = {
     keys: 'Use arrow keys to move the focus and Enter to pick up and drop a piece.',
     tico: { hi: 'Tico says hi', cheer: 'Tico cheering', think: 'Tico thinking', oops: 'Tico saying oops', time: 'Tico ticking' },
     otto: 'Otto the owl', noMoves: 'No moves yet.', keyPosition: (name: string) => `${name} key position`,
-    boards: { analysis: 'Analysis board', lesson: 'Lesson board', training: 'Training board', puzzle: 'Puzzle board', daily: 'Daily puzzle', dailyPos: 'Daily puzzle position', rush: 'Rush board', scenario: 'Scenario board', preview: 'Board preview' },
+    boards: { analysis: 'Analysis board', lesson: 'Lesson board', training: 'Training board', puzzle: 'Puzzle board', daily: 'Daily puzzle', dailyPos: 'Daily puzzle position', rush: 'Rush board', preview: 'Board preview' },
   },
   language: { en: 'English', pt: 'Português' },
   /** Where each language is spoken, under its name in the picker. */
@@ -395,6 +464,11 @@ export const strings = {
   settings: {
     title: 'Settings',
     profile: 'Profile',
+    chessUser: 'Chess.com username', chessSetup: 'Set username in Settings', chessEdit: 'Change in Settings',
+    chessHint: 'Used to import public games for review. No password needed.',
+    chessSave: 'Save', chessSaved: 'Username saved.', chessForget: 'Forget username',
+    chessRemoved: 'Username removed. Imported games are still available.',
+    chessInvalid: 'Use only letters, numbers, hyphens and underscores.', chessError: 'Could not access browser storage.',
     languageSub: 'The app reloads in the language you pick.',
     pieces: 'Pieces',
     faces: 'Faces', facesSub: 'Little faces on every piece.',
@@ -405,6 +479,14 @@ export const strings = {
     puzzleFxSub: 'A burst on the square, a sound and a reaction from Otto: a cheer for a right move, a wince for a wrong one.',
     puzzleFxModes: { every: 'Every move', last: 'Last move only', off: 'Off' },
     puzzleFxTry: 'Tap Otto to see it: right move, solved, wrong move.',
+    liveReview: 'Live game review',
+    liveReviewSub: 'Real-time engine feedback while you play against characters.',
+    liveBadges: 'Move badges',
+    liveBadgesSub: 'Show rating icons (!!, ★, ?!, ?, ??) on the board and move list.',
+    liveTips: 'Character tips',
+    liveTipsSub: 'Characters explain why a move was an inaccuracy, mistake or blunder, with a better option.',
+    liveEvalBar: 'Evaluation bar',
+    liveEvalBarSub: 'Show the live advantage bar next to the board.',
     board: 'Board',
     boards: { wood: 'Wood', green: 'Green', ocean: 'Ocean', slate: 'Slate', lilac: 'Lilac', coral: 'Coral' },
     theme: 'App theme',

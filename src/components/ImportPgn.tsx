@@ -2,9 +2,10 @@ import PieceArt from './PieceArt';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Upload } from 'lucide-react';
-import { Modal, PrimaryButton, SecondaryButton } from './ui';
+import { PrimaryButton, SecondaryButton } from './ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
+import { pgnLink } from '../lib/chesscom';
 import { guessSide, parsePgn, rememberName, rememberedName, splitPgn, toGame, type ParsedPgn } from '../lib/importPgn';
 
 /** Paste or upload one or more PGN games, pick your side, and save them for review. */
@@ -47,17 +48,36 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
       const mine = chosen === 'w' ? single.white : single.black;
       if (mine !== 'White' && mine !== 'Black') rememberName(mine);
     } else rememberName(username);
-    const games = await Promise.all(parsed.ok.map((p) => toGame(p, single ? chosen : guessSide(p, names) ?? 'w')));
-    await importGames(games);
+    const existing = new Map<string, string>();
+    for (const game of useStore.getState().games) {
+      if (!game.imported) continue;
+      const link = game.imported.externalUrl ?? pgnLink(game.pgn);
+      if (link) existing.set(link, game.id);
+    }
+    const games = [];
+    let singleId: string | undefined;
+    for (const p of parsed.ok) {
+      const link = pgnLink(p.pgn);
+      if (link && existing.has(link)) {
+        singleId = existing.get(link);
+        continue;
+      }
+      const game = await toGame(p, single ? chosen : guessSide(p, names) ?? 'w');
+      if (link) {
+        existing.set(link, game.id);
+        game.imported!.externalUrl = link;
+      }
+      singleId = game.id;
+      games.push(game);
+    }
+    if (games.length) await importGames(games);
     onClose();
-    navigate(games.length === 1 ? `/review/${games[0].id}` : '/review');
+    navigate(single && singleId ? `/review/${singleId}` : '/review');
   };
 
   return (
-    <Modal label={t.review.importTitle} onClose={onClose}>
       <div className="flex flex-col gap-4">
         <div>
-          <h2 className="h2">{t.review.importTitle}</h2>
           <p className="text-[16px] text-ink-2 mt-1.5">{t.review.importSub}</p>
         </div>
 
@@ -106,6 +126,5 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
         <PrimaryButton color="cobalt" onClick={go} disabled={!parsed.ok.length || busy}>{t.review.importGo(parsed.ok.length)}</PrimaryButton>
         <p className="text-[14px] text-muted text-center">{t.review.unrated}</p>
       </div>
-    </Modal>
   );
 }

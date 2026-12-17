@@ -18,7 +18,7 @@ export interface Player {
 }
 export interface Rating { value: number; rd: number; vol: number; history: { date: string; value: number }[]; best?: number }
 
-export type ChatSituation = 'start' | 'capture' | 'check' | 'playerBlunder' | 'playerBrilliant' | 'botLosing' | 'botWins' | 'playerWins' | 'draw';
+export type ChatSituation = 'start' | 'capture' | 'check' | 'playerBlunder' | 'playerBrilliant' | 'botLosing' | 'botWins' | 'playerWins' | 'draw' | 'explainBlunder' | 'explainSlip';
 
 export interface Character {
   id: string; name: string; first: string; rating: number; level: string;
@@ -34,9 +34,15 @@ export interface Game {
   opening?: { eco: string; name: string }; playedAt: string;
   startFen?: string;
   ratingAfter?: number; ratingDelta?: number;
+  playerRating?: number; opponentRating?: number;
   /** Set for games brought in from a PGN: never rated, never counted for streaks or win awards. */
-  imported?: { white: string; black: string; whiteElo?: number; blackElo?: number; site?: string };
+  imported?: {
+    white: string; black: string; whiteElo?: number; blackElo?: number; site?: string;
+    source?: 'chesscom' | 'pgn'; externalId?: string; externalUrl?: string;
+    timeClass?: string; rated?: boolean;
+  };
   review?: {
+    engine?: string; targetDepth?: number;
     moves: { san: string; fen: string; evalCp: number; best: string; rating: MoveRating; loss?: number; uci?: string; bestSan?: string; winAfter?: number }[];
     accuracy: { w: number; b: number };
   };
@@ -61,17 +67,11 @@ export interface Course {
 }
 export interface LessonPage {
   text: string; fen: string;
-  /** Player's moves (SAN). Opponent replies sit between them, as in a scenario solution. */
+  /** Player's moves (SAN). Opponent replies sit between them. */
   task?: { moves: string[] };
   arrows?: { from: string; to: string }[];
   /** The last page of a course is the "Check" puzzle. */
   check?: boolean;
-}
-export interface Scenario {
-  id: string; set: string; title: string; story: string; goal: string;
-  fen: string; solution: string[]; level: string;
-  /** Otto's hint for the first move. */
-  hint?: string;
 }
 export interface Award { id: string; kind: 'achievement' | 'opening'; label: string; mark: string; color: string; earnedAt?: string }
 

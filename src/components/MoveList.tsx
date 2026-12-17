@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MoveRating } from '../lib/types';
-import { RatingIcon } from './ui';
+import RatingBadge from './RatingBadge';
 import { t } from '../content/strings';
 
 export interface MoveItem { san: string; rating?: MoveRating }
@@ -32,7 +32,7 @@ export default function MoveList({ moves, active, onPick, startsBlack = false, s
       <button type="button" data-active={on} disabled={!onPick} onClick={() => onPick?.(idx)}
         className="justify-self-start inline-flex items-center gap-2 px-2.5 py-1 rounded-[6px] mono text-[17px] leading-tight transition-colors enabled:cursor-pointer enabled:hover:bg-[var(--hover)] min-w-0"
         style={on ? { background: 'var(--coral-tint)', color: 'var(--coral-text)' } : undefined}>
-        {m.rating && <RatingIcon rating={m.rating} size={22} />}
+        {m.rating && <RatingBadge rating={m.rating} size={22} />}
         <span className="truncate">{m.san}</span>
       </button>
     );
