@@ -1,13 +1,15 @@
 # Dependencies
 node_modules/
+frontend/node_modules/
 
 # Build output
 dist/
-legacy/dist/
+frontend/dist/
 *.tsbuildinfo
 
 # Stockfish engine files, copied from node_modules by scripts/copy-stockfish.mjs on install
 public/stockfish/
+frontend/public/stockfish/
 
 # Design reference export and screen recordings
 tempo-assets/Chess site design.html
@@ -20,6 +22,13 @@ tempo-assets/Chess site design.html
 .env.*
 !.env.example
 .claude/settings.local.json
+
+# Go backend artifacts & local SQLite databases
+backend/bin/
+backend/data/
+*.db
+*.db-wal
+*.db-shm
 
 # Logs
 *.log
