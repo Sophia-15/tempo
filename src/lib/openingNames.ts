@@ -17,7 +17,7 @@ const HEADS: Record<string, Noun> = {
   Game: { pt: 'Partida', g: 'f' }, Games: { pt: 'Partidas', g: 'f', pl: true }, Formation: { pt: 'Formação', g: 'f' },
   Trap: { pt: 'Armadilha', g: 'f' }, Sacrifice: { pt: 'Sacrifício', g: 'm' }, Plan: { pt: 'Plano', g: 'm' },
   Mate: { pt: 'Mate', g: 'm' }, Offer: { pt: 'Oferta', g: 'f' }, Refutation: { pt: 'Refutação', g: 'f' },
-  Deviations: { pt: 'Desvios', g: 'm', pl: true }, Sideline: { pt: 'Linha Secundária', g: 'f' }, Complex: { pt: 'Complexo', g: 'm' },
+  Deviations: { pt: 'Desvios', g: 'm', pl: true }, Sideline: { pt: 'Linha Secundária', g: 'f' }, Sidelines: { pt: 'Linhas Secundárias', g: 'f', pl: true }, Complex: { pt: 'Complexo', g: 'm' },
   Setup: { pt: 'Esquema', g: 'm' }, Structure: { pt: 'Estrutura', g: 'f' },
 };
 
@@ -103,11 +103,11 @@ const NOUN: Record<string, Noun> = {
 };
 /** Places and a few names with a usual Portuguese spelling. */
 const PLACE: Record<string, string> = {
-  London: 'Londres', Moscow: 'Moscou', Berlin: 'Berlim', Budapest: 'Budapeste', Prague: 'Praga', Warsaw: 'Varsóvia', Vienna: 'Viena',
+  London: 'Londres', Moscow: 'Moscou', Berlin: 'Berlim', Budapest: 'Budapeste', Prague: 'Praga', Warsaw: 'Varsóvia', Vienna: 'Viena', Leningrad: 'Leningrado',
   Copenhagen: 'Copenhague', Stockholm: 'Estocolmo', Cologne: 'Colônia', Venice: 'Veneza', Lisbon: 'Lisboa', Seville: 'Sevilha',
   Saragossa: 'Saragoça', Brussels: 'Bruxelas', Belgrade: 'Belgrado', Edinburgh: 'Edimburgo', Munich: 'Munique', Cracow: 'Cracóvia',
   Nürnberg: 'Nuremberg', Amsterdam: 'Amsterdã', Zurich: 'Zurique', Lopez: 'López', Netherlands: 'Holanda', England: 'Inglaterra', Haiti: 'Haiti',
-  Napoleon: 'Napoleão', Pyrenees: 'Pireneus', Everglades: 'Everglades', Omega: 'Ômega',
+  Napoleon: 'Napoleão', Pyrenees: 'Pireneus', Everglades: 'Everglades', Omega: 'Ômega', 'Anti-Sicilians': 'Anti-Sicilianas',
 };
 /** Several words read as one name. */
 const MULTI: Record<string, string> = {
@@ -191,6 +191,10 @@ function phrase(s: string): string {
   if (words[0] === 'Against' && words[1] === 'the') {
     const rest = phrase(words.slice(2).join(' '));
     return `Contra ${genderOf(words.slice(2)) === 'm' ? 'o' : 'a'} ${rest}`;
+  }
+  if (words[0] === 'Against' && words.length > 1) {
+    const restStr = words.slice(1).join(' ');
+    return `Contra ${isMoves(restStr) ? restStr : phrase(restStr)}`;
   }
   const toks = classify(words);
   // The head is the last head noun; a head before it ("Paulsen Attack Variation") becomes a "do X" phrase.
