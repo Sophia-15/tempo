@@ -413,15 +413,17 @@ function Rush({ all }: { all: Puzzle[] }) {
     return (
       <Layout board={<Board fen={puzzle?.fen ?? new Chess().fen()} label={t.a11y.boards.rush} />} panel={
         <div className="card flex flex-col gap-5">
-          <BackLink to="/puzzles" label={t.puzzles.title} />
-          <div className="flex items-center gap-4">
-            <Tico mood="time" size={84} />
-            <div>
-              <h1 className="h2 !text-[30px]">{phase === 'over' ? t.puzzles.rushOver : t.puzzles.rush}</h1>
+          <header className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 -ml-3">
+                <BackLink to="/puzzles" label={t.puzzles.title} />
+                <h1 className="h2 !text-[30px]">{phase === 'over' ? t.puzzles.rushOver : t.puzzles.rush}</h1>
+              </div>
               <p className="text-muted">{phase === 'over' ? t.puzzles.rushScore(score) : t.puzzles.rushSub}</p>
             </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
+            <Tico mood="time" size={76} />
+          </header>
+          <div className="grid grid-cols-[1fr_1fr_minmax(max-content,1fr)] gap-2">
             {(['3', '5', 'survival'] as const).map((c) => <Pill key={c} on={config === c} onClick={() => setConfig(c)} className="!px-2">{t.puzzles.rushTime[c]}</Pill>)}
           </div>
           <p className="num text-[16px] text-muted">{t.puzzles.rushBest(player.rushBest?.[config] ?? 0)}</p>
@@ -473,25 +475,26 @@ function Custom({ all }: { all: Puzzle[] }) {
   const [phase, setPhase] = useState<'setup' | 'run'>('setup');
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; points: number } | null>(null);
-  const [none, setNone] = useState(false);
   const seen = useRef(new Set<string>());
-
-  const filter = useCallback((p: Puzzle) => {
-    if (themes.length && !themes.some((th) => p.themes.includes(th))) return false;
-    if (onlyWrong) return true;
+  const pool = useMemo(() => {
+    const missed = new Set<string>();
+    if (onlyWrong) {
+      for (const a of attempts) if (!a.solved) missed.add(a.puzzleId);
+      for (const a of attempts) if (a.solved) missed.delete(a.puzzleId);
+    }
     const [lo, hi] = RANGES[range];
-    return p.rating >= lo && p.rating < hi;
-  }, [themes, range, onlyWrong]);
+    return all.filter((p) => {
+      if (themes.length && !themes.some((th) => p.themes.includes(th))) return false;
+      return onlyWrong ? missed.has(p.id) : p.rating >= lo && p.rating < hi;
+    });
+  }, [all, attempts, themes, range, onlyWrong]);
 
   const next = () => {
-    const wrongIds = new Set(attempts.filter((a) => !a.solved).map((a) => a.puzzleId));
-    const solvedIds = new Set(attempts.filter((a) => a.solved).map((a) => a.puzzleId));
-    const f = onlyWrong ? (p: Puzzle) => wrongIds.has(p.id) && !solvedIds.has(p.id) && filter(p) : filter;
     const [lo, hi] = RANGES[range];
-    const p = pickPuzzle(all, (lo + hi) / 2, seen.current, f);
-    if (!p) { setNone(true); setPhase('setup'); return; }
+    const p = pickPuzzle(pool, (lo + hi) / 2, seen.current);
+    if (!p) { setPhase('setup'); return; }
     seen.current.add(p.id);
-    setNone(false); setResult(null); setPuzzle(p); setPhase('run');
+    setResult(null); setPuzzle(p); setPhase('run');
   };
 
   const onFinish = useCallback(async (r: RunResult) => {
@@ -502,32 +505,55 @@ function Custom({ all }: { all: Puzzle[] }) {
   const run = useRunner(phase === 'run' ? puzzle : null, onFinish);
 
   if (phase === 'setup') {
+    const available = pool.reduce((n, p) => n + (seen.current.has(p.id) ? 0 : 1), 0);
+    const fromProgress = params.get('from') === 'progress';
     return (
-      <div className="flex flex-col gap-6 max-w-[820px]">
-        <BackLink to={params.get('from') === 'progress' ? '/progress' : '/puzzles'}
-          label={params.get('from') === 'progress' ? t.nav.progress : t.puzzles.title} />
-        <h1 className="h1">{t.puzzles.custom}</h1>
-        <Card className="flex flex-col gap-6">
-          <div>
-            <div className="label text-muted mb-3">{t.puzzles.customThemes}</div>
-            <div className="flex flex-wrap gap-2">
-              {choices.map((th) => (
-                <Pill key={th} on={themes.includes(th)} onClick={() => setThemes((xs) => xs.includes(th) ? xs.filter((x) => x !== th) : [...xs, th])}>{THEME_LABELS[th]}</Pill>
-              ))}
+      <div className="custom-puzzles flex flex-col gap-5">
+        <header className="flex items-center gap-3 -ml-3">
+          <BackLink to={fromProgress ? '/progress' : '/puzzles'} label={fromProgress ? t.nav.progress : t.puzzles.title} />
+          <h1 className="h1">{t.puzzles.customTitle}</h1>
+        </header>
+        <Card className="custom-builder !p-0 overflow-hidden">
+          <div className="p-4 sm:p-6 flex flex-col gap-6 min-w-0">
+            <fieldset>
+              <legend className="h2 !text-[24px]">{t.puzzles.customThemes}</legend>
+              <p className="text-muted mt-1 mb-4">{t.puzzles.customThemeHint}</p>
+              <div className="custom-themes grid gap-2">
+                {choices.map((th) => (
+                  <Pill key={th} on={themes.includes(th)} onClick={() => setThemes((xs) => xs.includes(th) ? xs.filter((x) => x !== th) : [...xs, th])}>
+                    {THEME_LABELS[th]}
+                  </Pill>
+                ))}
+              </div>
+            </fieldset>
+            <div className="border-t-2 border-line pt-5">
+              <fieldset disabled={onlyWrong} className="disabled:opacity-50">
+                <legend className="h2 !text-[24px] mb-4">{t.puzzles.customRange}</legend>
+                <div className="custom-ranges flex flex-wrap gap-2">
+                  {RANGES.map(([lo, hi], i) => (
+                    <Pill key={lo} on={range === i && !onlyWrong} onClick={() => setRange(i)}>
+                      <span className="num">{lo}–{hi}</span>
+                    </Pill>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="flex items-center gap-3 font-bold cursor-pointer min-h-12 mt-3">
+                <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} className="size-5 accent-[var(--teal)]" />
+                {t.puzzles.onlyWrong}
+              </label>
             </div>
           </div>
-          <div>
-            <div className="label text-muted mb-3">{t.puzzles.customRange}</div>
-            <div className="flex flex-wrap gap-2">
-              {RANGES.map(([lo, hi], i) => <Pill key={i} on={range === i && !onlyWrong} disabled={onlyWrong} onClick={() => setRange(i)}><span className="num">{lo} to {hi}</span></Pill>)}
+          <div className="custom-summary bg-teal-tint p-5 sm:p-7 flex flex-col items-center justify-center text-center gap-5">
+            <div className="flex items-center gap-4">
+              <Tico mood={available ? 'think' : 'oops'} size={104} />
+              <div role="status">
+                <div className="big-num text-[48px]">{available}</div>
+                <div className="text-lg font-extrabold">{t.puzzles.available(available)}</div>
+              </div>
             </div>
+            <p className="text-ink-2">{available ? t.puzzles.unrated : onlyWrong ? t.puzzles.noMisses : t.puzzles.noneFound}</p>
+            <PrimaryButton color="ink" className="w-full max-w-[340px]" disabled={!available} onClick={next}>{t.puzzles.customStart}</PrimaryButton>
           </div>
-          <label className="flex items-center gap-3 text-[17px] font-bold cursor-pointer min-h-[48px]">
-            <input type="checkbox" checked={onlyWrong} onChange={(e) => setOnlyWrong(e.target.checked)} className="w-6 h-6 accent-[var(--teal)]" />
-            {t.puzzles.onlyWrong}
-          </label>
-          {none && <p className="text-[16px]" style={{ color: 'var(--bad-text)' }}>{t.puzzles.noneFound}</p>}
-          <PrimaryButton color="ink" onClick={next}>{t.puzzles.customStart}</PrimaryButton>
         </Card>
       </div>
     );
@@ -551,7 +577,6 @@ function Custom({ all }: { all: Puzzle[] }) {
 /** Puzzles from games that went down one of a repertoire's variations, solved from its side. */
 function OpeningPuzzles() {
   const [params] = useSearchParams();
-  const navigate = useNavigate();
   const repId = params.get('rep') ?? '';
   const player = useStore((s) => s.player);
   const record = useRecord();
@@ -595,12 +620,12 @@ function OpeningPuzzles() {
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
         <div className="flex items-center justify-between gap-2">
-          <span className="label text-muted">{rep?.name ?? t.openings.modes.puzzles} · {puzzle.rating}</span>
+          <BackLink to={`/learn/openings?o=${repId}`} label={rep?.name ?? t.nav.openings} />
+          <span className="label text-muted flex-1">{rep?.name ?? t.openings.modes.puzzles} · {puzzle.rating}</span>
           <span className="num text-[16px]">{count.solved}/{count.tried}</span>
         </div>
         <Coach run={run} tint="var(--teal-tint)">{coachLine(run) ?? <Goal p={puzzle} side={run.side} />}</Coach>
         {result ? <ResultBox {...result} delta={null} onNext={next} /> : <PrimaryButton color="sun" onClick={run.hint} disabled={run.status !== 'playing'}>{t.common.hint}</PrimaryButton>}
-        <SecondaryButton onClick={() => navigate(`/learn/openings?o=${repId}`)}>{rep ? t.openings.back(rep.name) : t.openings.all}</SecondaryButton>
       </div>
     } />
   );

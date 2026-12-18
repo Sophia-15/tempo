@@ -217,9 +217,12 @@ function tryUci(c: Chess, uci: string): Move | null {
   } catch { return null; }
 }
 
-function materialOf(c: Chess, color: Color): number {
+/** Conventional piece points, positive when the given side is ahead. */
+export function materialBalance(c: Chess, color: Color): number {
   let sum = 0;
-  for (const p of pieces(c, color)) if (p.type !== 'k') sum += VAL[p.type];
+  for (const p of c.board().flat()) {
+    if (p && p.type !== 'k') sum += p.color === color ? VAL[p.type] : -VAL[p.type];
+  }
   return sum;
 }
 
@@ -227,14 +230,14 @@ function materialOf(c: Chess, color: Color): number {
 function pvMaterialLoss(fenAfter: string, pv: string[], mover: Color): number {
   const c = new Chess(fenAfter);
   const them: Color = mover === 'w' ? 'b' : 'w';
-  const startDiff = materialOf(c, mover) - materialOf(c, them);
+  const startDiff = materialBalance(c, mover);
   let last: Move | null = null;
   for (const u of pv.slice(0, 4)) {
     const mv = tryUci(c, u);
     if (!mv) break;
     last = mv;
   }
-  let endDiff = materialOf(c, mover) - materialOf(c, them);
+  let endDiff = materialBalance(c, mover);
   // If the truncated line ends on an opponent capture that can be immediately recaptured, credit it back.
   if (last && last.color === them) endDiff += see(c.fen(), last.to);
   return startDiff - endDiff;

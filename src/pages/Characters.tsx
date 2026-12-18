@@ -7,9 +7,11 @@ import { t } from '../content/strings';
 export default function Characters() {
   return (
     <div className="flex flex-col gap-6">
-      <BackLink to="/settings" label={t.nav.settings} />
       <header>
-        <h1 className="h1">{t.characters.title}</h1>
+        <div className="flex items-center gap-3 -ml-3">
+          <BackLink to="/settings" label={t.nav.settings} />
+          <h1 className="h1">{t.characters.title}</h1>
+        </div>
         <p className="text-[18px] text-ink-2 mt-2">{t.characters.sub}</p>
       </header>
 

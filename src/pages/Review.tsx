@@ -2,7 +2,7 @@ import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Pause, Play as PlayIcon } from 'lucide-react';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon } from 'lucide-react';
 import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
@@ -119,6 +119,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const [accuracy, setAccuracy] = useState(stored?.review?.accuracy ?? null);
   const [mode, setMode] = useState<'summary' | 'step'>('summary');
   const [ply, setPly] = useState(-1);
+  const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
@@ -272,15 +273,27 @@ function GameReview({ gameId }: { gameId: string }) {
     </>
   );
 
+  const reviewHeader = (
+    <header className="flex items-center gap-2 -ml-3">
+      <BackLink to="/review" label={t.nav.review} />
+      <h1 className="h2 flex-1">{moves && accuracy ? t.review.summary : t.nav.review}</h1>
+      {game.imported?.externalUrl && <a href={game.imported.externalUrl} target="_blank" rel="noopener noreferrer"
+        className="text-sm text-muted font-bold hover:underline">Chess.com ↗</a>}
+    </header>
+  );
+
   if (!moves || !accuracy) {
     return (
       <Layout board={boardCol} panel={
-        <div className="review-panel card flex flex-col justify-center gap-5">
-          <BackLink to="/review" label={t.nav.review} />
-          <CoachBubble tint="var(--cobalt-tint)">{t.review.analysing(Math.round(progress * 100))}</CoachBubble>
-          <ProgressBar value={progress} />
-          <p className="text-sm font-bold text-muted text-center">{ENGINE_NAME} · {t.analysis.targetDepth} {REVIEW_DEPTH}</p>
-        </div>
+        <Card className="review-panel review-loading flex flex-col gap-3 !p-4">
+          {reviewHeader}
+          <CoachBubble size={42} tint="var(--cobalt-tint)">{t.review.analysing}</CoachBubble>
+          <div className="flex items-center gap-3">
+            <ProgressBar value={progress} className="flex-1" />
+            <span className="num text-sm">{Math.round(progress * 100)}%</span>
+          </div>
+          <p className="text-sm font-bold text-muted">{ENGINE_NAME} · {t.analysis.targetDepth} {REVIEW_DEPTH}</p>
+        </Card>
       } />
     );
   }
@@ -289,15 +302,12 @@ function GameReview({ gameId }: { gameId: string }) {
   const opp: 'w' | 'b' = pc === 'w' ? 'b' : 'w';
 
   if (mode === 'summary') {
+    const estimates = [gamePerformance(moves, pc), gamePerformance(moves, opp)];
+    const hasEstimate = estimates.some(value => value !== null);
     return (
       <Layout board={boardCol} panel={
         <Card className="review-panel flex flex-col gap-3 !p-4">
-          <div className="flex items-center justify-between gap-2">
-            <BackLink to="/review" label={t.nav.review} />
-            {game.imported?.externalUrl && <a href={game.imported.externalUrl} target="_blank" rel="noopener noreferrer"
-              className="text-sm text-muted font-bold hover:underline">Chess.com ↗</a>}
-          </div>
-          <h1 className="h2">{t.review.summary}</h1>
+          {reviewHeader}
           <CoachBubble size={42} tint="var(--cobalt-tint)">{storyLine(game, moves, char.first)}</CoachBubble>
           <table className="w-full table-fixed">
             <caption className="sr-only">{t.review.breakdown}</caption>
@@ -308,22 +318,37 @@ function GameReview({ gameId }: { gameId: string }) {
                 <th className="text-right" title={char.first}>{t.a11y.opponent}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="border-b-2 border-line">
               <tr>
-                <th scope="row" className="text-left text-[15px]">{t.review.performance}</th>
-                {([pc, opp] as const).map(side => {
-                  const estimate = gamePerformance(moves, side);
-                  return <td key={side} className="num text-right text-[18px]">{estimate === null ? '—' : `≈${estimate}`}</td>;
-                })}
-              </tr>
-              <tr className="border-b-2 border-line">
-                <th scope="row" className="text-left capitalize pb-3">{t.review.accuracy}</th>
+                <th scope="row" className="text-left capitalize py-1">{t.review.accuracy}</th>
                 {([pc, opp] as const).map(side => (
-                  <td key={side} className="num text-right text-[23px] pb-3" style={{ color: side === pc ? 'var(--cobalt-text)' : undefined }}>
+                  <td key={side} className="num text-right text-[23px] py-1" style={{ color: side === pc ? 'var(--cobalt-text)' : undefined }}>
                     {moves.some(x => x.color === side) ? accuracy[side].toFixed(1) : '—'}
                   </td>
                 ))}
               </tr>
+              {hasEstimate && (
+                <tr className="text-muted text-[15px]">
+                  <th scope="row" className="text-left">
+                    <button type="button" aria-expanded={showRatingInfo} aria-controls="rating-info"
+                      onClick={() => setShowRatingInfo(open => !open)}
+                      className="flex items-center gap-1.5 min-h-10 text-left leading-tight cursor-pointer hover:text-ink">
+                      {t.review.performance}
+                      <Info size={16} aria-hidden className="shrink-0" />
+                    </button>
+                  </th>
+                  {estimates.map((estimate, i) => (
+                    <td key={i} className="text-right font-bold tabular-nums">{estimate === null ? '—' : `≈${estimate}`}</td>
+                  ))}
+                </tr>
+              )}
+              <tr id="rating-info" hidden={!hasEstimate || !showRatingInfo}>
+                <td colSpan={3} className="pb-3">
+                  <p className="rounded-lg bg-card-soft p-3 text-sm text-ink-2">{t.review.performanceHint}</p>
+                </td>
+              </tr>
+            </tbody>
+            <tbody>
               {COUNT_KINDS.map(k => {
                 const a = counts(pc, k), b = counts(opp, k);
                 if (!a && !b) return null;
@@ -339,10 +364,6 @@ function GameReview({ gameId }: { gameId: string }) {
               })}
             </tbody>
           </table>
-          <details className="text-sm text-muted">
-            <summary className="cursor-pointer font-bold">{t.review.performance} · {lang === 'pt' ? 'Como funciona?' : 'How is it estimated?'}</summary>
-            <p className="mt-2">{t.review.performanceHint}</p>
-          </details>
           {game.review?.engine && <p className="text-sm text-muted">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
           <PrimaryButton color="cobalt" small onClick={startReview} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
         </Card>

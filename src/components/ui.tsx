@@ -111,31 +111,22 @@ export function EvalChip({ cp, mate }: { cp?: number; mate?: number | null }) {
 }
 
 export function PlayerBar({
-  avatar, name, rating, sub, clock, mine, active, right,
+  avatar, name, rating, sub, right,
 }: {
   avatar?: string; name: string; rating?: number | string; sub?: string;
-  clock?: string | null; mine?: boolean; active?: boolean; right?: React.ReactNode;
+  right?: React.ReactNode;
 }) {
   return (
     <div className="player-bar flex items-center gap-3 min-h-[60px]">
       <span className="pb-av shrink-0 flex"><PlayerAvatar name={name} avatar={avatar} /></span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
+        <div className="pb-identity flex items-baseline gap-2">
           <span className="font-extrabold text-[18px] truncate">{name}</span>
           {rating !== undefined && <span className="num text-[16px] text-muted">{rating}</span>}
         </div>
         {sub && <div className="text-[14px] font-semibold text-muted truncate">{sub}</div>}
       </div>
       {right}
-      {clock != null && (
-        <div className="pb-clock num tracking-[0.01em] text-[22px] px-4 py-2 rounded-[8px] min-w-[96px] text-center transition-colors"
-          style={mine
-            ? { background: 'var(--ink)', color: 'var(--on-ink)', opacity: active ? 1 : 0.75 }
-            : { background: 'var(--card)', color: 'var(--ink)', border: '2px solid var(--line)', opacity: active ? 1 : 0.75 }}
-          aria-label={`${name} clock ${clock}`}>
-          {clock}
-        </div>
-      )}
     </div>
   );
 }

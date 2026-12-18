@@ -4,7 +4,7 @@ import { useWidePage } from '../components/useWidePage';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { Shuffle } from 'lucide-react';
+import { Clock2, Equal, Shuffle, TrendingDown, TrendingUp } from 'lucide-react';
 import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
@@ -18,7 +18,7 @@ import { evaluate, engine, botEngine, winChance, whiteCp, whiteMate, type EvalRe
 import { botMove } from '../lib/bots';
 import { loadEco, openingOf } from '../lib/eco';
 import { rateLive, moveNumberLabel, sacrificeSize } from '../lib/classify';
-import { explainRatedMove } from '../lib/explainMove';
+import { explainRatedMove, materialBalance } from '../lib/explainMove';
 import { RATING_META } from '../lib/ratingMeta';
 import { playMoveSound, sound } from '../lib/sound';
 import type { Arrow, Character, ChatSituation, Game, MoveRating } from '../lib/types';
@@ -34,6 +34,33 @@ const fmtClock = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
+
+function GameStats({ balance, clock, active }: { balance?: number; clock: string | null; active: boolean }) {
+  if (balance === undefined && !clock) return null;
+  const points = balance ?? 0;
+  const score = points > 0 ? `+${points}` : String(points);
+  const Trend = points > 0 ? TrendingUp : points < 0 ? TrendingDown : Equal;
+  const tone = points > 0 ? 'good' : points < 0 ? 'bad' : 'cobalt';
+  return (
+    <div className="game-stats">
+      {balance !== undefined && (
+        <span role="status" title={`${t.play.material} ${score}`} style={{ color: `var(--${tone}-text)` }}>
+          <Trend aria-hidden strokeWidth={3} style={{ background: `var(--${tone}-tint)` }} />
+          <span className="sr-only">{t.play.material} </span>
+          <span className="num">{score}</span>
+          <span className="game-unit">{t.play.pointUnit(Math.abs(points))}</span>
+        </span>
+      )}
+      {clock && (
+        <span className="game-clock num" data-active={active}>
+          <Clock2 aria-hidden strokeWidth={2.6} />
+          <span className="sr-only">{t.a11y.timeLeft} </span>
+          <span>{clock}</span>
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function Play() {
   const [params] = useSearchParams();
@@ -389,6 +416,7 @@ export default function Play() {
   const orientation = playerColor === 'w' ? 'white' : 'black';
   const turn = fen.split(' ')[1] as 'w' | 'b';
   // Once per position, not on every clock tick.
+  const balance = useMemo(() => materialBalance(new Chess(fen), playerColor), [fen, playerColor]);
   const mate = useMemo(() => mateSquare(fen), [fen]);
   const stalemate = useMemo(() => (mate ? null : stalemateSquare(fen)), [fen, mate]);
   const check = useMemo(() => (mate ? null : checkSquare(fen)), [fen, mate]);
@@ -478,23 +506,29 @@ export default function Play() {
       <Layout playBoard
         board={
           <>
-            <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? t.play.thinking : t.levels[char.level] ?? char.level} clock={topClock} active={turn !== playerColor && !end} />
+            <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? t.play.thinking : t.levels[char.level] ?? char.level}
+              right={<GameStats clock={topClock} active={turn !== playerColor && !end} />} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
               <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
                 movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
-            <PlayerBar name={playerName} rating={player.rapid.value} clock={bottomClock} mine active={turn === playerColor && !end} />
+            <PlayerBar name={playerName} rating={player.rapid.value}
+              right={<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} />} />
           </>
         }
         panel={
           <div className="play-panel card flex flex-col gap-3 min-[1100px]:h-[var(--panel-h)] min-[1100px]:overflow-hidden">
-            <div className="play-head flex items-center gap-3 flex-wrap shrink-0">
-              <h1 className="h2">{t.play.vs(char.first)}</h1>
-              {opening && <Chip bg="var(--sun-tint)" className="max-w-full truncate">{openingName(opening.name)}</Chip>}
+            <div className="play-head flex items-center gap-3 shrink-0">
+              <h1 className="sr-only">{t.play.vs(char.first)}</h1>
               {startFenParam && <BackLink to="/learn/endgames" label={t.endgames.title} />}
-              <SecondaryButton className="play-new ml-auto !min-h-[48px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
+              {opening && (
+                <Chip bg="var(--sun-tint)" className="min-w-0">
+                  <span className="truncate" title={openingName(opening.name)}>{openingName(opening.name)}</span>
+                </Chip>
+              )}
+              <SecondaryButton className="play-new ml-auto shrink-0 !min-h-[44px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
             </div>
             {end && (
               isStalemate ? (

@@ -1,3 +1,4 @@
+import BackLink from '../components/BackLink';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
@@ -47,7 +48,7 @@ export default function Course() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-4 flex-wrap">
-        <SecondaryButton to="/learn">{'←'} {t.learn.title}</SecondaryButton>
+        <BackLink to="/learn" label={t.learn.title} />
         <div className="flex-1 min-w-[200px]">
           <h1 className="h2 !text-[28px]">{course.title}</h1>
           <div className="flex items-center gap-3 mt-1.5">

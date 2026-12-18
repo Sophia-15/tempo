@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { t } from '../content/strings';
 
 export default function BackLink({ to, label }: { to: string; label: string }) {
+  const description = `${t.common.back} · ${label}`;
   return (
-    <Link to={to} aria-label={`${t.common.back} · ${label}`}
-      className="inline-flex items-center gap-2 self-start min-h-10 text-muted hover:text-ink font-bold text-[15px] no-underline">
-      <ArrowLeft size={18} aria-hidden />{label}
+    <Link to={to} aria-label={description} title={description}
+      className="grid size-12 shrink-0 place-items-center rounded-lg text-ink hover:bg-[var(--hover)]">
+      <ArrowLeft aria-hidden />
     </Link>
   );
 }
