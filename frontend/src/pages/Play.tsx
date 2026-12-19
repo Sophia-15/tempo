@@ -9,10 +9,12 @@ import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from 
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton, Pill, Tico, CoachBubble } from '../components/ui';
+import { EngineLoader, useEngineStatus } from '../components/Loading';
 import { recommendedId } from '../lib/gameMeta';
 import { CHARACTERS, OTTO, characterById, pickLine } from '../content/characters';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
+import { useAuth } from '../lib/auth';
 import { usePrefs } from '../lib/prefs';
 import { evaluate, engine, botEngine, winChance, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { botMove } from '../lib/bots';
@@ -66,12 +68,22 @@ export default function Play() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const player = useStore((s) => s.player);
+  const userAvatar = useAuth((s) => (s.status === 'authenticated' ? s.user?.avatarUrl || undefined : undefined));
   const recordGame = useStore((s) => s.recordGame);
   const prefs = usePrefs();
   const showBadges = prefs.liveReview && prefs.liveBadges;
   const showTips = prefs.liveReview && prefs.liveTips;
   const showEvalBar = prefs.liveReview && prefs.liveEvalBar;
   const needLiveEval = showBadges || showTips || showEvalBar;
+  const botEngineStatus = useEngineStatus(botEngine);
+  const evalEngineStatus = useEngineStatus(engine);
+  const stockfishLoading = botEngineStatus === 'loading' || (needLiveEval && evalEngineStatus === 'loading');
+
+  // Start warming Stockfish as soon as Play opens so it's ready by the first move.
+  useEffect(() => {
+    botEngine.warm();
+    if (needLiveEval) engine.warm();
+  }, [needLiveEval]);
 
   const startFenParam = params.get('fen');
   const [charId, setCharId] = useState(params.get('c') ?? recommendedId(player.rapid.value));
@@ -434,7 +446,7 @@ export default function Play() {
               {showEvalBar && <EvalBar cp={0} orientation={previewOrientation} />}
               <Board fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
             </div>
-            <PlayerBar name={playerName} rating={player.rapid.value} sub={t.play.ready} />
+            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
           </>
         }
         panel={
@@ -506,7 +518,7 @@ export default function Play() {
       <Layout playBoard
         board={
           <>
-            <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? t.play.thinking : t.levels[char.level] ?? char.level}
+            <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={thinking ? (botEngineStatus === 'loading' ? t.loading.engineShort : t.play.thinking) : t.levels[char.level] ?? char.level}
               right={<GameStats clock={topClock} active={turn !== playerColor && !end} />} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
@@ -514,7 +526,7 @@ export default function Play() {
                 movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
-            <PlayerBar name={playerName} rating={player.rapid.value}
+            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value}
               right={<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} />} />
           </>
         }
@@ -551,6 +563,9 @@ export default function Play() {
                   <span className="num text-[14px] font-extrabold">{end.result}</span>
                 </div>
               )
+            )}
+            {stockfishLoading && !end && (
+              <EngineLoader compact accent="coral" className="shrink-0" />
             )}
             <div ref={chatRef} className="play-chat h-[180px] min-[1100px]:h-auto min-[1100px]:flex-[3_1_0%] min-h-0 overflow-y-auto pr-1 flex flex-col" aria-live="polite">
               <div className="flex flex-col gap-2.5">

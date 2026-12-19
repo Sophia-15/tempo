@@ -22,15 +22,33 @@ export const ANALYSIS_DEPTH = 14;
 /** Time caps (ms) so a search never stalls the UI: depth is the target, time the ceiling. */
 const TIME_CAP: Record<number, number> = { 12: 1200, 14: 2000, 16: 3000 };
 
+export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 class Engine {
   private worker: Worker | null = null;
   private ready: Promise<void> | null = null;
+  private status: EngineStatus = 'idle';
+  private statusListeners = new Set<() => void>();
   private listeners = new Set<(l: string) => void>();
   private lock: Promise<unknown> = Promise.resolve();
   private cache = new Map<string, EvalResult>();
 
+  private setStatus(next: EngineStatus) {
+    if (this.status === next) return;
+    this.status = next;
+    this.statusListeners.forEach((fn) => fn());
+  }
+
+  getStatus = (): EngineStatus => this.status;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.statusListeners.add(fn);
+    return () => { this.statusListeners.delete(fn); };
+  };
+
   private init(): Promise<void> {
     if (this.ready) return this.ready;
+    this.setStatus('loading');
     this.ready = new Promise<void>((resolve, reject) => {
       const w = new Worker(WORKER_URL);
       this.worker = w;
@@ -39,10 +57,18 @@ class Engine {
         if (line === 'uciok') {
           w.postMessage('setoption name Hash value 32');
           w.postMessage('isready');
-        } else if (line === 'readyok' && !this.listeners.size) resolve();
+        } else if (line === 'readyok' && !this.listeners.size) {
+          this.setStatus('ready');
+          resolve();
+        }
         this.listeners.forEach((fn) => fn(line));
       };
-      w.onerror = (err) => reject(new Error(err.message || 'Stockfish failed to load'));
+      w.onerror = (err) => {
+        this.ready = null;
+        this.worker = null;
+        this.setStatus('error');
+        reject(new Error(err.message || 'Stockfish failed to load'));
+      };
       w.postMessage('uci');
     });
     return this.ready;

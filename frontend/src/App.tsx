@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from './components/AppShell';
 import PieceArt from './components/PieceArt';
 import { Modal, PrimaryButton, SecondaryButton, Tico } from './components/ui';
+import { IndeterminateBar, LoadingScreen, RouteLoading } from './components/Loading';
 import GoogleSignIn from './components/GoogleSignIn';
 import { useStore } from './lib/store';
 import { useAuth } from './lib/auth';
@@ -94,7 +95,12 @@ function Welcome() {
             </form>
           ) : (
             <>
-              {loading ? <p role="status">{pt ? 'Carregando…' : 'Loading…'}</p> : <GoogleSignIn />}
+              {loading ? (
+                <div role="status" className="w-full flex flex-col items-center gap-2 py-2">
+                  <span className="text-sm font-bold text-muted">{pt ? 'Verificando sessão…' : 'Checking sign-in…'}</span>
+                  <IndeterminateBar color="var(--sun)" className="w-full max-w-[220px]" />
+                </div>
+              ) : <GoogleSignIn />}
               <div className="w-full flex items-center gap-3 text-muted text-sm font-bold">
                 <span className="flex-1 h-px bg-line" />{pt ? 'ou' : 'or'}<span className="flex-1 h-px bg-line" />
               </div>
@@ -199,13 +205,13 @@ export default function App() {
   useEffect(() => { init().then(() => initAuth()); }, [init, initAuth]);
   useEffect(() => { if (ready) preloadRest(); }, [ready]);
 
-  if (!ready) return <div className="min-h-screen flex items-center justify-center"><Tico mood="time" size={96} /></div>;
+  if (!ready) return <LoadingScreen fullPage title={t.loading.appTitle} sub={t.loading.appSub} accent="sun" />;
 
   if (!named && authStatus !== 'authenticated') return <><Welcome /><AuthErrorToast /></>;
 
   return (
     <AppShell>
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteLoading />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/play" element={<Play />} />

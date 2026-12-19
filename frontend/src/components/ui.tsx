@@ -51,7 +51,7 @@ export function SideChip({ side }: { side: 'w' | 'b' }) {
 }
 
 export function CharacterAvatar({ src, alt = '', size = 52, className = '', style }: { src: string; alt?: string; size?: number; className?: string; style?: React.CSSProperties }) {
-  return <img src={src} alt={alt} width={size} height={size} className={`rounded-full shrink-0 ${className}`} style={{ width: size, height: size, ...style }} />;
+  return <img src={src} alt={alt} width={size} height={size} referrerPolicy="no-referrer" className={`rounded-full object-cover shrink-0 ${className}`} style={{ width: size, height: size, ...style }} />;
 }
 
 export type TicoMood = 'hi' | 'cheer' | 'think' | 'oops' | 'time';

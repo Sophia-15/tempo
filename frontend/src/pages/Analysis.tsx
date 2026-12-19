@@ -6,8 +6,9 @@ import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
 import { Card, Chip, CoachBubble, EvalChip, Modal, PrimaryButton, SecondaryButton } from '../components/ui';
+import { EngineLoader, IndeterminateBar, useEngineStatus } from '../components/Loading';
 import { t } from '../content/strings';
-import { ANALYSIS_DEPTH, ENGINE_NAME, evaluate, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
+import { ANALYSIS_DEPTH, ENGINE_NAME, engine, evaluate, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { playMoveSound } from '../lib/sound';
 
 export default function Analysis() {
@@ -20,6 +21,7 @@ export default function Analysis() {
   const [input, setInput] = useState('');
   const [err, setErr] = useState(false);
   const [ev, setEv] = useState<EvalResult | null>(null);
+  const engineStatus = useEngineStatus(engine);
 
   const fens = useMemo(() => {
     const c = new Chess(startFen);
@@ -126,7 +128,22 @@ export default function Analysis() {
                   <EvalChip cp={line.cp} mate={line.mate} />
                   <span className="mono text-[15px] leading-6 py-0.5">{pvSan(fen, line.pv).join(' ')}</span>
                 </div>
-              )) : <p role="status" className="rounded-xl bg-card-soft p-3 text-muted">{engineError ? analysis.unavailable : analysis.thinking}</p>}
+              )) : engineError ? (
+                <p role="alert" className="rounded-xl bg-bad-tint p-3 font-bold text-[var(--bad-text)]">{analysis.unavailable}</p>
+              ) : engineStatus === 'loading' ? (
+                <EngineLoader accent="cobalt" />
+              ) : (
+                <div role="status" className="rounded-xl bg-card-soft p-3 flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2 text-sm font-bold text-muted">
+                    <span>{t.loading.engineEval}</span>
+                  </div>
+                  <IndeterminateBar color="var(--cobalt)" />
+                  <div className="flex flex-col gap-2 mt-0.5" aria-hidden>
+                    <div className="h-7 rounded-lg bg-line/60 skeleton-pulse" />
+                    <div className="h-7 rounded-lg bg-line/40 skeleton-pulse w-4/5" />
+                  </div>
+                </div>
+              )}
             </section>
           )}
           {sans.length > 0 && <section className="flex flex-col gap-2 min-[1100px]:flex-1 min-[1100px]:min-h-[88px]">

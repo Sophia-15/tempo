@@ -10,6 +10,7 @@ import { useWidePage } from '../components/useWidePage';
 import Board, { type BoardMove } from '../components/Board';
 import { Layout } from './Play';
 import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, SideChip, Tico } from '../components/ui';
+import { EngineLoader, LoadingScreen, useEngineStatus } from '../components/Loading';
 import { fenAfter } from '../content/openings';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
@@ -18,7 +19,7 @@ import {
   fromCustom, loadRepertoires, moveOrder, moveStory, progressOf, tierLines, verboseMove, type RepLine, type Repertoire, type Tier,
 } from '../lib/repertoire';
 import { findGroupFor, groupRepertoires, type OpeningGroup } from '../lib/openingFamilies';
-import { evaluate, whiteCp } from '../lib/engine';
+import { engine, evaluate, whiteCp } from '../lib/engine';
 import { playMoveSound, sound } from '../lib/sound';
 import type { Arrow } from '../lib/types';
 
@@ -113,7 +114,7 @@ export default function Openings() {
 
   const groups = useMemo(() => (reps ? groupRepertoires(reps) : null), [reps]);
 
-  if (!reps || !groups) return <div className="card flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.openings.loading}</p></div>;
+  if (!reps || !groups) return <LoadingScreen title={t.loading.pages.openings.title} sub={t.loading.pages.openings.sub} accent="cobalt" />;
   const open = reps.find((r) => r.id === params.get('o'));
   if (open) {
     const group = findGroupFor(groups, open.id);
@@ -384,7 +385,9 @@ function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; on
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [done, setDone] = useState<{ grade: Grade; cp: number | null } | null>(null);
   const [whyPly, setWhyPly] = useState<number | null>(null); // the played move being explained
+  const engineStatus = useEngineStatus(engine);
   const token = useRef(0);
+  useEffect(() => { engine.warm(); }, []);
   const side = rep.side;
   const fen = fenAfter(moves.slice(0, ply));
   const turn = fen.split(' ')[1];
@@ -478,6 +481,9 @@ function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; on
           )}
         </header>
         <CoachBubble tint={tint}>{msg}</CoachBubble>
+        {feedback?.kind === 'checking' && engineStatus === 'loading' && (
+          <EngineLoader compact accent="cobalt" />
+        )}
         {why && whyPly !== null && (
           <div key={whyPly} className="fade-up rounded-[12px] p-4 flex flex-col gap-1" style={{ background: 'var(--sun-tint)' }}>
             <span className="label text-muted">{t.openings.whyTitle(moveLabel(moves, whyPly))}</span>

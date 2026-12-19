@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Board from '../components/Board';
 import { CharacterAvatar, PrimaryButton, SecondaryButton, Tico, PlayerAvatar } from '../components/ui';
+import { IndeterminateBar } from '../components/Loading';
 import { characterById, OTTO } from '../content/characters';
 import { opponentOf } from '../lib/opponent';
 import { t } from '../content/strings';
@@ -62,9 +63,16 @@ export default function Home() {
           <span className="label" style={{ color: 'var(--sun-text)' }}>{t.home.dailyLabel}</span>
           <div className="w-[150px]">
             {daily ? <Board fen={puzzleStart(daily).fen} orientation={puzzleStart(daily).side === 'w' ? 'white' : 'black'} label={t.a11y.boards.dailyPos} still />
-              : <div className="w-[150px] aspect-square rounded-[6px] bg-card-soft" />}
+              : <div className="w-[150px] aspect-square rounded-[8px] bg-card/70 border-2 border-line skeleton-pulse" />}
           </div>
-          <h2 className="h2 !text-[26px] flex-1">{daily ? puzzleTitle(daily) : t.common.loading}</h2>
+          {daily ? (
+            <h2 className="h2 !text-[26px] flex-1">{puzzleTitle(daily)}</h2>
+          ) : (
+            <div className="flex-1 flex flex-col gap-2 justify-center" role="status">
+              <span className="text-[16px] font-bold text-ink-2">{t.loading.pages.daily.title}</span>
+              <IndeterminateBar color="var(--sun)" className="max-w-[180px]" />
+            </div>
+          )}
           <PrimaryButton color="ink" small to="/puzzles/daily">{dailySolved ? t.home.solvedToday : t.home.solve}</PrimaryButton>
         </div>
 

@@ -13,14 +13,16 @@ import { resultWord } from '../lib/gameMeta';
 import ImportGames from '../components/ImportGames';
 import Select from '../components/Select';
 import { Card, Chip, PlayerAvatar, CoachBubble, EvalChip, PlayerBar, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
+import { EngineLoader, IndeterminateBar, LoadingScreen, useEngineStatus } from '../components/Loading';
 import { opponentOf, meOf } from '../lib/opponent';
 import { t } from '../content/strings';
 import { lang, locale } from '../lib/i18n';
 import { useStore } from '../lib/store';
+import { useAuth } from '../lib/auth';
 import { getGame } from '../lib/storage';
 import { apiFetch } from '../lib/api';
 import { analyseGame, coachLine, gamePerformance, moveNumberLabel, REVIEW_DEPTH, type ReviewMove } from '../lib/classify';
-import { ENGINE_NAME } from '../lib/engine';
+import { ENGINE_NAME, engine } from '../lib/engine';
 import { RATING_META } from '../lib/ratingMeta';
 import { playMoveSound } from '../lib/sound';
 import type { Game, MoveRating } from '../lib/types';
@@ -115,6 +117,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const storeMode = useStore((s) => s.mode);
   const updateGame = useStore((s) => s.updateGame);
   const player = useStore((s) => s.player);
+  const userAvatar = useAuth((s) => (s.status === 'authenticated' ? s.user?.avatarUrl || undefined : undefined));
   const needsRemoteDetail = storeMode === 'remote' && (!stored || (!stored.review && !!stored.reviewSummary));
   const [game, setGame] = useState<Game | null | undefined>(needsRemoteDetail ? undefined : stored);
   const [progress, setProgress] = useState(0);
@@ -126,6 +129,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const [showBest, setShowBest] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
+  const engineStatus = useEngineStatus(engine);
 
   useEffect(() => {
     if (game !== undefined) return;
@@ -232,7 +236,7 @@ function GameReview({ gameId }: { gameId: string }) {
   });
 
   if (game === null) return <Card className="flex items-center gap-4"><Tico mood="oops" size={80} /><p>{t.review.notFound}</p><BackLink to="/review" label={t.nav.review} /></Card>;
-  if (!game) return null;
+  if (!game) return <LoadingScreen title={t.loading.pages.review.title} sub={t.loading.pages.review.sub} accent="cobalt" />;
 
   const char = opponentOf(game);
   const me = meOf(game, player, t.common.you);
@@ -278,7 +282,7 @@ function GameReview({ gameId }: { gameId: string }) {
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
-      <PlayerBar name={me.name} rating={me.rating ?? '—'}
+      <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
         right={
           <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
             style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
@@ -299,15 +303,28 @@ function GameReview({ gameId }: { gameId: string }) {
   );
 
   if (!moves || !accuracy) {
+    const startingEngine = engineStatus === 'loading' || (progress === 0 && engineStatus !== 'ready');
     return (
       <Layout board={boardCol} panel={
         <Card className="review-panel review-loading flex flex-col gap-3 !p-4">
           {reviewHeader}
-          <CoachBubble size={42} tint="var(--cobalt-tint)">{t.review.analysing}</CoachBubble>
-          <div className="flex items-center gap-3">
-            <ProgressBar value={progress} className="flex-1" />
-            <span className="num text-sm">{Math.round(progress * 100)}%</span>
-          </div>
+          {startingEngine ? (
+            <EngineLoader accent="cobalt" />
+          ) : (
+            <>
+              <CoachBubble size={42} tint="var(--cobalt-tint)">{t.review.analysing}</CoachBubble>
+              <div className="flex items-center gap-3">
+                {progress > 0 ? (
+                  <>
+                    <ProgressBar value={progress} color="var(--cobalt)" className="flex-1" />
+                    <span className="num text-sm">{Math.round(progress * 100)}%</span>
+                  </>
+                ) : (
+                  <IndeterminateBar color="var(--cobalt)" className="flex-1" />
+                )}
+              </div>
+            </>
+          )}
           <p className="text-sm font-bold text-muted">{ENGINE_NAME} · {t.analysis.targetDepth} {REVIEW_DEPTH}</p>
         </Card>
       } />

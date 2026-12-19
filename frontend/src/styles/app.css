@@ -569,3 +569,43 @@
   .game-stats > span { gap: 3px; padding-inline: 4px; }
   .game-stats .game-clock { min-width: 5.3em; }
 }
+
+/* ---------- Loading screens & Stockfish indicator ---------- */
+@keyframes tico-tick {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(3deg); }
+}
+@keyframes piece-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(310%); }
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes loading-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.tico-tick { animation: tico-tick 1.6s ease-in-out infinite; transform-origin: 50% 80%; }
+.piece-float { animation: piece-float 2.2s ease-in-out infinite; }
+.piece-float-alt { animation: piece-float 2.2s ease-in-out 0.9s infinite; }
+.progress-indeterminate { position: relative; overflow: hidden; }
+.progress-indeterminate > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  animation: progress-slide 1.35s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+.skeleton-pulse { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+.loading-delay { opacity: 0; animation: loading-reveal 240ms ease 140ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tico-tick, .piece-float, .piece-float-alt, .skeleton-pulse { animation: none; }
+  .progress-indeterminate > span { animation: none; width: 45%; left: 27.5%; }
+  .loading-delay { opacity: 1; animation: none; }
+}

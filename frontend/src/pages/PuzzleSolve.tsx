@@ -6,6 +6,7 @@ import { Heart } from 'lucide-react';
 import Board, { LAND_MS, checkSquare, mateSquare, type BoardMove } from '../components/Board';
 import { Layout } from './Play';
 import { Card, CoachBubble, Pill, PrimaryButton, SecondaryButton, Tico } from '../components/ui';
+import { IndeterminateBar, LoadingScreen } from '../components/Loading';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { fetchRepertoire, type Repertoire } from '../lib/repertoire';
@@ -299,11 +300,10 @@ function ResultBox({ solved, missed, usedHint, delta, points, speed, onNext, nex
 function Single({ mode }: { mode: 'rated' | 'daily' }) {
   const navigate = useNavigate();
   const player = useStore((s) => s.player);
-  const attempts = useStore((s) => s.attempts);
   const record = useRecord();
-  const seen = useMemo(() => new Set(attempts.map((a) => a.puzzleId)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const seen = useMemo(() => new Set(useStore.getState().attempts.map((a) => a.puzzleId)), []);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
-  const [dailyRemoteDone, setDailyRemoteDone] = useState(false);
+  const [dailyDone, setDailyDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; delta: number | null; points: number; speed?: Speed } | null>(null);
 
@@ -313,9 +313,11 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
     try {
       if (mode === 'daily') {
         const res = await fetchDailyPuzzle();
+        const done = !!res.attempted || useStore.getState().attempts.some((a) => a.mode === 'daily' && a.puzzleId === res.puzzle.id);
+        setDailyDone(done);
         setPuzzle(res.puzzle);
-        setDailyRemoteDone(!!res.attempted);
       } else {
+        setDailyDone(false);
         const p = await fetchNextPuzzle({
           mode: 'rated',
           target: useStore.getState().player.puzzle.value,
@@ -331,8 +333,6 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
 
   useEffect(() => { void loadNext(); }, [loadNext]);
 
-  const dailyDone = mode === 'daily' && !!puzzle && (dailyRemoteDone || attempts.some((a) => a.mode === 'daily' && a.puzzleId === puzzle.id));
-
   const onFinish = useCallback(async (r: RunResult) => {
     if (!puzzle) return;
     seen.add(puzzle.id);
@@ -340,14 +340,17 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
     setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, delta: mode === 'rated' ? res.ratingDelta : null, points: res.points,
       speed: mode === 'rated' ? speedOf(puzzle, r.seconds) : undefined });
   }, [puzzle, record, mode, seen]);
-  const run = useRunner(dailyDone && !result ? null : puzzle, onFinish);
+  const run = useRunner(dailyDone ? null : puzzle, onFinish);
   const ticking = useTicker(run.status === 'playing' && mode === 'rated');
 
-  if (loading && !puzzle) return <Card className="flex items-center gap-4"><Tico mood="time" size={72} /><p>{t.puzzles.loading}</p></Card>;
+  if (loading && !puzzle) {
+    const copy = mode === 'daily' ? t.loading.pages.daily : { title: t.loading.puzzlesTitle, sub: t.loading.puzzlesSub };
+    return <LoadingScreen title={copy.title} sub={copy.sub} accent="sun" />;
+  }
   if (!puzzle) return null;
   const orientation = run.side === 'w' ? 'white' : 'black';
 
-  if (dailyDone && !result) {
+  if (dailyDone) {
     return (
       <Layout board={<Board fen={puzzle.fen} orientation={new Chess(puzzle.fen).turn() === 'w' ? 'black' : 'white'} label={t.a11y.boards.daily} />}
         panel={<div className="card flex flex-col gap-4 items-start"><Tico mood="cheer" size={96} /><p className="text-[18px]">{t.puzzles.dailyDone}</p><SecondaryButton to="/puzzles">{t.puzzles.title}</SecondaryButton></div>} />
@@ -474,6 +477,10 @@ function Rush() {
     );
   }
 
+  if (phase === 'run' && !puzzle) {
+    return <LoadingScreen title={t.loading.pages.rush.title} sub={t.loading.pages.rush.sub} accent="berry" />;
+  }
+
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
@@ -510,6 +517,8 @@ function Custom() {
   });
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [available, setAvailable] = useState(0);
+  const [counting, setCounting] = useState(true);
+  const [starting, setStarting] = useState(false);
   const [phase, setPhase] = useState<'setup' | 'run'>('setup');
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [result, setResult] = useState<{ solved: boolean; missed?: boolean; usedHint: boolean; points: number } | null>(null);
@@ -527,9 +536,11 @@ function Custom() {
     if (phase !== 'setup') return;
     if (onlyWrong && !missedIds.length) {
       setAvailable(0);
+      setCounting(false);
       return;
     }
     let alive = true;
+    setCounting(true);
     const [lo, hi] = RANGES[range];
     void fetchPuzzleCount({
       themes,
@@ -537,25 +548,30 @@ function Custom() {
       maxRating: onlyWrong ? undefined : hi,
       ids: onlyWrong ? missedIds : undefined,
       exclude: seen.current,
-    }).then((n) => { if (alive) setAvailable(n); });
+    }).then((n) => { if (alive) { setAvailable(n); setCounting(false); } });
     return () => { alive = false; };
   }, [phase, themes, range, onlyWrong, missedIds]);
 
   const next = async () => {
     if (onlyWrong && !missedIds.length) { setPhase('setup'); return; }
-    const [lo, hi] = RANGES[range];
-    const p = await fetchNextPuzzle({
-      mode: 'custom',
-      target: (lo + hi) / 2,
-      minRating: onlyWrong ? undefined : lo,
-      maxRating: onlyWrong ? undefined : hi,
-      themes,
-      ids: onlyWrong ? missedIds : undefined,
-      exclude: seen.current,
-    });
-    if (!p) { setPhase('setup'); return; }
-    seen.current.add(p.id);
-    setResult(null); setPuzzle(p); setPhase('run');
+    setStarting(true);
+    try {
+      const [lo, hi] = RANGES[range];
+      const p = await fetchNextPuzzle({
+        mode: 'custom',
+        target: (lo + hi) / 2,
+        minRating: onlyWrong ? undefined : lo,
+        maxRating: onlyWrong ? undefined : hi,
+        themes,
+        ids: onlyWrong ? missedIds : undefined,
+        exclude: seen.current,
+      });
+      if (!p) { setPhase('setup'); return; }
+      seen.current.add(p.id);
+      setResult(null); setPuzzle(p); setPhase('run');
+    } finally {
+      setStarting(false);
+    }
   };
 
   const onFinish = useCallback(async (r: RunResult) => {
@@ -605,14 +621,22 @@ function Custom() {
           </div>
           <div className="custom-summary bg-teal-tint p-5 sm:p-7 flex flex-col items-center justify-center text-center gap-5">
             <div className="flex items-center gap-4">
-              <Tico mood={available ? 'think' : 'oops'} size={104} />
+              <div className={counting ? 'tico-tick' : undefined}>
+                <Tico mood={counting ? 'time' : available ? 'think' : 'oops'} size={104} />
+              </div>
               <div role="status">
-                <div className="big-num text-[48px]">{available}</div>
-                <div className="text-lg font-extrabold">{t.puzzles.available(available)}</div>
+                <div className="big-num text-[48px]">{counting ? '…' : available}</div>
+                <div className="text-lg font-extrabold">{counting ? t.loading.countingPuzzles : t.puzzles.available(available)}</div>
               </div>
             </div>
-            <p className="text-ink-2">{available ? t.puzzles.unrated : onlyWrong ? t.puzzles.noMisses : t.puzzles.noneFound}</p>
-            <PrimaryButton color="ink" className="w-full max-w-[340px]" disabled={!available} onClick={next}>{t.puzzles.customStart}</PrimaryButton>
+            {counting ? (
+              <IndeterminateBar color="var(--teal)" className="w-full max-w-[240px]" />
+            ) : (
+              <p className="text-ink-2">{available ? t.puzzles.unrated : onlyWrong ? t.puzzles.noMisses : t.puzzles.noneFound}</p>
+            )}
+            <PrimaryButton color="ink" className="w-full max-w-[340px]" disabled={counting || starting || !available} onClick={next}>
+              {starting ? t.common.loading + '…' : t.puzzles.customStart}
+            </PrimaryButton>
           </div>
         </Card>
       </div>
@@ -674,9 +698,19 @@ function OpeningPuzzles() {
   }, [puzzle, record]);
   const run = useRunner(puzzle, onFinish);
 
-  if (!loaded || !puzzle) return <Card className="flex flex-col gap-4">
+  if (!loaded) {
+    return (
+      <LoadingScreen
+        title={t.loading.puzzlesTitle}
+        sub={t.loading.puzzlesSub}
+        accent="teal"
+        back={<BackLink to="/learn/openings" label={t.nav.openings} />}
+      />
+    );
+  }
+  if (!puzzle) return <Card className="flex flex-col gap-4">
     <BackLink to="/learn/openings" label={t.nav.openings} />
-    <p>{loaded ? t.puzzles.noneFound : t.puzzles.loading}</p>
+    <p>{t.puzzles.noneFound}</p>
   </Card>;
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
