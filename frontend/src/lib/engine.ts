@@ -16,7 +16,23 @@ const MATE_CP = 1000;
 
 // The single-threaded build: in testing the multi-threaded one was several times slower in the browser.
 const WORKER_URL = '/stockfish/stockfish-19-lite-single.js';
+const WASM_URL = '/stockfish/stockfish-19-lite-single.wasm';
 export const ENGINE_NAME = 'Stockfish 19 Lite';
+
+/** When a Web Worker fails with an opaque ErrorEvent, probe asset URLs & WebAssembly support for a real diagnosis. */
+async function diagnoseWorkerError(): Promise<string> {
+  const probe = async (url: string) => {
+    try {
+      const r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      return `${r.status}(${(r.headers.get('content-type') || 'none').split(';')[0]})`;
+    } catch (e) {
+      return `fetch-err(${e instanceof Error ? e.message : String(e)})`;
+    }
+  };
+  const [js, wasm] = await Promise.all([probe(WORKER_URL), probe(WASM_URL)]);
+  const hasWasm = typeof WebAssembly === 'object' && typeof WebAssembly.instantiate === 'function';
+  return `js:${js} wasm:${wasm} WebAssembly:${hasWasm}`;
+}
 export const ANALYSIS_DEPTH = 14;
 
 /** Mobile browsers have strict per-tab WebAssembly memory limits: share one worker and a smaller hash table. */
@@ -110,12 +126,19 @@ class Engine {
         this.listeners.forEach((fn) => fn(line));
       };
       w.onerror = (err) => {
-        const detail = err.message || (err.filename ? `${err.filename}:${err.lineno}` : '') || 'Stockfish worker failed to load';
-        const error = new Error(detail);
-        if (!settled) done(error);
-        else {
-          console.error('[tempo] Stockfish runtime error:', error);
-          this.failWorker(error);
+        const detail = err.message || (err.filename ? `${err.filename}:${err.lineno}` : '');
+        const report = (msg: string) => {
+          const error = new Error(msg);
+          if (!settled) done(error);
+          else {
+            console.error('[tempo] Stockfish runtime error:', error);
+            this.failWorker(error);
+          }
+        };
+        if (detail) {
+          report(detail);
+        } else {
+          void diagnoseWorkerError().then((info) => report(`Worker load failed [${info}]`));
         }
       };
       w.onmessageerror = () => {
