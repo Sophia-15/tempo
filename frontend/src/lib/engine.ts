@@ -19,6 +19,14 @@ const WORKER_URL = '/stockfish/stockfish-19-lite-single.js';
 export const ENGINE_NAME = 'Stockfish 19 Lite';
 export const ANALYSIS_DEPTH = 14;
 
+/** Mobile browsers have strict per-tab WebAssembly memory limits: share one worker and a smaller hash table. */
+const IS_MOBILE = typeof navigator !== 'undefined' && (
+  /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && typeof window !== 'undefined' && window.innerWidth < 1024)
+);
+const HASH_MB = IS_MOBILE ? 16 : 32;
+const INIT_TIMEOUT_MS = IS_MOBILE ? 45000 : 25000;
+
 /** Time caps (ms) so a search never stalls the UI: depth is the target, time the ceiling. */
 const TIME_CAP: Record<number, number> = { 12: 1200, 14: 2000, 16: 3000 };
 
@@ -82,7 +90,7 @@ class Engine {
           resolve();
         }
       };
-      const timer = window.setTimeout(() => done(new Error('Stockfish timed out while starting')), 25000);
+      const timer = window.setTimeout(() => done(new Error('Stockfish timed out while starting')), INIT_TIMEOUT_MS);
       let w: Worker;
       try {
         w = new Worker(WORKER_URL);
@@ -94,7 +102,7 @@ class Engine {
       w.onmessage = (e) => {
         const line = typeof e.data === 'string' ? e.data : String(e.data ?? '');
         if (line === 'uciok') {
-          w.postMessage('setoption name Hash value 32');
+          w.postMessage(`setoption name Hash value ${HASH_MB}`);
           w.postMessage('isready');
         } else if (line === 'readyok' && !settled) {
           done();
@@ -102,7 +110,8 @@ class Engine {
         this.listeners.forEach((fn) => fn(line));
       };
       w.onerror = (err) => {
-        const error = new Error(err.message || 'Stockfish failed to load');
+        const detail = err.message || (err.filename ? `${err.filename}:${err.lineno}` : '') || 'Stockfish worker failed to load';
+        const error = new Error(detail);
         if (!settled) done(error);
         else {
           console.error('[tempo] Stockfish runtime error:', error);
@@ -229,7 +238,8 @@ class Engine {
 }
 
 export const engine = new Engine();
-export const botEngine = new Engine();
+// On mobile, share a single Stockfish worker to avoid doubling WASM memory and starving CPU/RAM.
+export const botEngine = IS_MOBILE ? engine : new Engine();
 
 export function evaluate(fen: string, depth: number, multiPv = 1) {
   return engine.evaluate(fen, depth, multiPv);

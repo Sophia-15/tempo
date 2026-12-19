@@ -82,7 +82,7 @@ export default function Play() {
   // Start warming Stockfish as soon as Play opens so it's ready by the first move.
   useEffect(() => {
     botEngine.warm();
-    if (needLiveEval) engine.warm();
+    if (needLiveEval && botEngine !== engine) engine.warm();
   }, [needLiveEval]);
 
   const startFenParam = params.get('fen');
@@ -101,7 +101,7 @@ export default function Play() {
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [evalRes, setEvalRes] = useState<EvalResult | null>(null);
   const [thinking, setThinking] = useState(false);
-  const [botError, setBotError] = useState(false);
+  const [botError, setBotError] = useState<string | null>(null);
   const [hint, setHint] = useState<Arrow | null>(null);
   const [end, setEnd] = useState<EndState | null>(null);
   const [showEnd, setShowEnd] = useState(false);
@@ -168,7 +168,7 @@ export default function Play() {
     token.current++;
     engine.newGame();
     botEngine.warm();
-    botEngine.newGame();
+    if (botEngine !== engine) botEngine.newGame();
     setStartFen(f);
     setFens([f]);
     setSans([]);
@@ -179,7 +179,7 @@ export default function Play() {
     setShowEnd(false);
     setHint(null);
     setEvalRes(null);
-    setBotError(false);
+    setBotError(null);
     setRatings([]);
     setChat([]);
     evals.current.clear();
@@ -281,7 +281,7 @@ export default function Play() {
    */
   const runBot = async (f: string, hist: string[], tok: number, pc: 'w' | 'b', rated?: Promise<MoveRating | null>) => {
     setThinking(true);
-    setBotError(false);
+    setBotError(null);
     // A short human-looking pause, overlapping the search (not added to it).
     const delay = 300 + Math.random() * 600;
     const shown = rated
@@ -311,7 +311,7 @@ export default function Play() {
       console.error('[tempo] Bot move failed:', err);
       if (tok === token.current) {
         setThinking(false);
-        setBotError(true);
+        setBotError(err instanceof Error ? err.message : String(err));
       }
     }
   };
@@ -577,7 +577,10 @@ export default function Play() {
             {botError && !end && !thinking && turn !== playerColor && (
               <div role="alert" className="rounded-[12px] p-3 flex items-center justify-between gap-3 fade-up shrink-0"
                 style={{ background: 'var(--bad-tint)', border: '2px solid var(--bad)' }}>
-                <span className="text-[14px] font-bold text-[var(--bad-text)]">{t.loading.engineFailed}</span>
+                <div className="min-w-0">
+                  <div className="text-[14px] font-bold text-[var(--bad-text)]">{t.loading.engineFailed}</div>
+                  <div className="text-[12px] font-mono text-muted break-words mt-0.5">{botError}</div>
+                </div>
                 <SecondaryButton className="!min-h-[38px] !px-3 !text-[14px] shrink-0" onClick={() => void runBot(fen, sans, token.current, playerColor)}>
                   {t.common.retry}
                 </SecondaryButton>
