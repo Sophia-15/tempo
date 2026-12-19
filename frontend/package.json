@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "node scripts/copy-stockfish.mjs && vite",
+    "build": "node scripts/copy-stockfish.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "postinstall": "node scripts/copy-stockfish.mjs",
     "build-explorer": "node --max-old-space-size=6144 scripts/build-explorer.mjs"

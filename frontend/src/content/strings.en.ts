@@ -526,6 +526,7 @@ export const strings = {
     engineSub: 'First load takes a few seconds — after that it’s instant.',
     engineShort: 'Waking up Stockfish…',
     engineEval: 'Evaluating position…',
+    engineFailed: 'Stockfish couldn’t respond right now.',
     tips: [
       'Tip: Control the center early to give your pieces room to breathe.',
       'Tip: Knights love outposts — squares no enemy pawn can chase them from.',

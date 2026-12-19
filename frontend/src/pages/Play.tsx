@@ -101,6 +101,7 @@ export default function Play() {
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [evalRes, setEvalRes] = useState<EvalResult | null>(null);
   const [thinking, setThinking] = useState(false);
+  const [botError, setBotError] = useState(false);
   const [hint, setHint] = useState<Arrow | null>(null);
   const [end, setEnd] = useState<EndState | null>(null);
   const [showEnd, setShowEnd] = useState(false);
@@ -178,6 +179,7 @@ export default function Play() {
     setShowEnd(false);
     setHint(null);
     setEvalRes(null);
+    setBotError(false);
     setRatings([]);
     setChat([]);
     evals.current.clear();
@@ -279,6 +281,7 @@ export default function Play() {
    */
   const runBot = async (f: string, hist: string[], tok: number, pc: 'w' | 'b', rated?: Promise<MoveRating | null>) => {
     setThinking(true);
+    setBotError(false);
     // A short human-looking pause, overlapping the search (not added to it).
     const delay = 300 + Math.random() * 600;
     const shown = rated
@@ -304,8 +307,12 @@ export default function Play() {
       else if (m.san.includes('+') && Math.random() < 0.6) botSays(char, 'check');
       else if (m.captured && Math.random() < 0.4) botSays(char, 'capture');
       if (!checkEnd(c, nextSans, pc)) updateEval(c.fen(), tok, pc);
-    } catch {
-      if (tok === token.current) setThinking(false);
+    } catch (err) {
+      console.error('[tempo] Bot move failed:', err);
+      if (tok === token.current) {
+        setThinking(false);
+        setBotError(true);
+      }
     }
   };
 
@@ -566,6 +573,15 @@ export default function Play() {
             )}
             {stockfishLoading && !end && (
               <EngineLoader compact accent="coral" className="shrink-0" />
+            )}
+            {botError && !end && !thinking && turn !== playerColor && (
+              <div role="alert" className="rounded-[12px] p-3 flex items-center justify-between gap-3 fade-up shrink-0"
+                style={{ background: 'var(--bad-tint)', border: '2px solid var(--bad)' }}>
+                <span className="text-[14px] font-bold text-[var(--bad-text)]">{t.loading.engineFailed}</span>
+                <SecondaryButton className="!min-h-[38px] !px-3 !text-[14px] shrink-0" onClick={() => void runBot(fen, sans, token.current, playerColor)}>
+                  {t.common.retry}
+                </SecondaryButton>
+              </div>
             )}
             <div ref={chatRef} className="play-chat h-[180px] min-[1100px]:h-auto min-[1100px]:flex-[3_1_0%] min-h-0 overflow-y-auto pr-1 flex flex-col" aria-live="polite">
               <div className="flex flex-col gap-2.5">

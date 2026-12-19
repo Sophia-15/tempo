@@ -30,6 +30,7 @@ class Engine {
   private status: EngineStatus = 'idle';
   private statusListeners = new Set<() => void>();
   private listeners = new Set<(l: string) => void>();
+  private errorListeners = new Set<(err: Error) => void>();
   private lock: Promise<unknown> = Promise.resolve();
   private cache = new Map<string, EvalResult>();
 
@@ -46,28 +47,72 @@ class Engine {
     return () => { this.statusListeners.delete(fn); };
   };
 
+  private failWorker(err: Error) {
+    const w = this.worker;
+    this.worker = null;
+    this.ready = null;
+    this.listeners.clear();
+    if (w) {
+      w.onmessage = null;
+      w.onerror = null;
+      w.onmessageerror = null;
+      try { w.terminate(); } catch { /* ignore */ }
+    }
+    this.setStatus('error');
+    const cbs = [...this.errorListeners];
+    this.errorListeners.clear();
+    cbs.forEach((fn) => fn(err));
+  }
+
   private init(): Promise<void> {
     if (this.ready) return this.ready;
     this.setStatus('loading');
     this.ready = new Promise<void>((resolve, reject) => {
-      const w = new Worker(WORKER_URL);
+      let settled = false;
+      const done = (err?: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        if (err) {
+          console.error('[tempo] Stockfish init failed:', err);
+          this.failWorker(err);
+          reject(err);
+        } else {
+          this.setStatus('ready');
+          resolve();
+        }
+      };
+      const timer = window.setTimeout(() => done(new Error('Stockfish timed out while starting')), 25000);
+      let w: Worker;
+      try {
+        w = new Worker(WORKER_URL);
+      } catch (e) {
+        done(e instanceof Error ? e : new Error('Stockfish worker could not be created'));
+        return;
+      }
       this.worker = w;
       w.onmessage = (e) => {
         const line = typeof e.data === 'string' ? e.data : String(e.data ?? '');
         if (line === 'uciok') {
           w.postMessage('setoption name Hash value 32');
           w.postMessage('isready');
-        } else if (line === 'readyok' && !this.listeners.size) {
-          this.setStatus('ready');
-          resolve();
+        } else if (line === 'readyok' && !settled) {
+          done();
         }
         this.listeners.forEach((fn) => fn(line));
       };
       w.onerror = (err) => {
-        this.ready = null;
-        this.worker = null;
-        this.setStatus('error');
-        reject(new Error(err.message || 'Stockfish failed to load'));
+        const error = new Error(err.message || 'Stockfish failed to load');
+        if (!settled) done(error);
+        else {
+          console.error('[tempo] Stockfish runtime error:', error);
+          this.failWorker(error);
+        }
+      };
+      w.onmessageerror = () => {
+        const error = new Error('Stockfish message error');
+        if (!settled) done(error);
+        else this.failWorker(error);
       };
       w.postMessage('uci');
     });
@@ -81,10 +126,24 @@ class Engine {
   }
 
   private waitReady(): Promise<void> {
-    return new Promise((resolve) => {
-      const on = (l: string) => { if (l === 'readyok') { this.listeners.delete(on); resolve(); } };
+    return new Promise((resolve, reject) => {
+      if (!this.worker) { reject(new Error('Stockfish worker is not running')); return; }
+      const cleanup = () => {
+        window.clearTimeout(timer);
+        this.listeners.delete(on);
+        this.errorListeners.delete(onErr);
+      };
+      const on = (l: string) => { if (l === 'readyok') { cleanup(); resolve(); } };
+      const onErr = (err: Error) => { cleanup(); reject(err); };
+      const timer = window.setTimeout(() => {
+        cleanup();
+        const err = new Error('Stockfish did not respond to isready');
+        this.failWorker(err);
+        reject(err);
+      }, 15000);
       this.listeners.add(on);
-      this.worker!.postMessage('isready');
+      this.errorListeners.add(onErr);
+      this.worker.postMessage('isready');
     });
   }
 
@@ -107,8 +166,17 @@ class Engine {
       await this.init();
       await this.waitReady();
       const turn = chess.turn();
-      const res = await new Promise<EvalResult>((resolve) => {
+      const cap = maxMs ?? TIME_CAP[depth] ?? (depth > 16 ? 4000 : 0);
+      const res = await new Promise<EvalResult>((resolve, reject) => {
+        const w = this.worker;
+        if (!w) { reject(new Error('Stockfish worker is not running')); return; }
         const byPv = new Map<number, { depth: number; type: string; val: number; pv: string[] }>();
+        const cleanup = () => {
+          window.clearTimeout(timer);
+          this.listeners.delete(on);
+          this.errorListeners.delete(onErr);
+        };
+        const onErr = (err: Error) => { cleanup(); reject(err); };
         const on = (line: string) => {
           if (line.startsWith('info ') && line.includes(' pv ') && !line.includes('bound')) {
             const d = Number(line.match(/\bdepth (\d+)/)?.[1] ?? 0);
@@ -117,7 +185,7 @@ class Engine {
             const pv = line.match(/\bpv (.+)$/)?.[1].trim().split(/\s+/) ?? [];
             if (sc && pv.length) byPv.set(mpv, { depth: d, type: sc[1], val: Number(sc[2]), pv });
           } else if (line.startsWith('bestmove')) {
-            this.listeners.delete(on);
+            cleanup();
             const lines: EngineLine[] = [...byPv.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => {
               const stm = l.type === 'mate' ? (l.val > 0 ? MATE_CP : -MATE_CP) : l.val;
               const sign = turn === 'w' ? 1 : -1;
@@ -129,11 +197,16 @@ class Engine {
             resolve({ fen, depth, lines });
           }
         };
+        const timer = window.setTimeout(() => {
+          cleanup();
+          const err = new Error('Stockfish search timed out');
+          this.failWorker(err);
+          reject(err);
+        }, Math.max(15000, (cap || 5000) + 10000));
         this.listeners.add(on);
-        const w = this.worker!;
+        this.errorListeners.add(onErr);
         w.postMessage(`setoption name MultiPV value ${k}`);
         w.postMessage(`position fen ${fen}`);
-        const cap = maxMs ?? TIME_CAP[depth] ?? (depth > 16 ? 4000 : 0);
         w.postMessage(cap ? `go depth ${depth} movetime ${cap}` : `go depth ${depth}`);
       });
       if (this.cache.size > 3000) this.cache.clear();
@@ -143,7 +216,10 @@ class Engine {
   }
 
   newGame() {
-    if (this.worker) this.worker.postMessage('ucinewgame');
+    if (this.status !== 'ready') return;
+    void this.exclusive(async () => {
+      if (this.worker && this.status === 'ready') this.worker.postMessage('ucinewgame');
+    });
   }
 
   /** Load the engine ahead of its first search. */

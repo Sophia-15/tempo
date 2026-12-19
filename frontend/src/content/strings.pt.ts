@@ -527,6 +527,7 @@ export const strings: Strings = {
     engineSub: 'Na primeira vez leva alguns segundos — depois fica instantâneo.',
     engineShort: 'Acordando o Stockfish…',
     engineEval: 'Avaliando a posição…',
+    engineFailed: 'O Stockfish não conseguiu responder agora.',
     tips: [
       'Dica: Controle o centro cedo para dar espaço às suas peças.',
       'Dica: Cavalos adoram casas fortes que nenhum peão inimigo pode atacar.',
