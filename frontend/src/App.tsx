@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppShell from './components/AppShell';
+import PieceArt from './components/PieceArt';
 import { Modal, PrimaryButton, SecondaryButton, Tico } from './components/ui';
 import GoogleSignIn from './components/GoogleSignIn';
 import { useStore } from './lib/store';
@@ -65,9 +66,9 @@ function Welcome() {
       <section className="fade-up w-full max-w-[440px] overflow-hidden rounded-[20px] border-2 border-line bg-card text-center shadow-[0_8px_0_var(--line)]">
         <div aria-hidden className="flex justify-center items-end pb-5 pt-2 bg-sun-tint"
           style={{ backgroundImage: 'conic-gradient(from 90deg, var(--sun) 25%, transparent 0 50%, var(--sun) 0 75%, transparent 0)', backgroundSize: '88px 88px', backgroundBlendMode: 'soft-light' }}>
-          <img src="/pieces/wN.svg" alt="" className="w-1/5 -rotate-12" />
+          <PieceArt code="wN" column={0} className="w-1/5 aspect-square shrink-0 -rotate-12" />
           <Tico mood="cheer" size={144} />
-          <img src="/pieces/bP.svg" alt="" className="w-1/5 rotate-12" />
+          <PieceArt code="bP" column={1} className="w-1/5 aspect-square shrink-0 rotate-12" />
         </div>
         <div className="flex flex-col items-center gap-5 p-6 sm:p-9">
           <div>
