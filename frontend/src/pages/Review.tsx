@@ -2,7 +2,7 @@ import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon } from 'lucide-react';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Pencil, Play as PlayIcon } from 'lucide-react';
 import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
@@ -127,6 +127,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const [ply, setPly] = useState(-1);
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
   const engineStatus = useEngineStatus(engine);
@@ -171,25 +172,20 @@ function GameReview({ gameId }: { gameId: string }) {
 
   const stepTo = (i: number, opts?: { playSound?: boolean; keepPlaying?: boolean }) => {
     if (!moves?.length) return;
-    const clamped = Math.max(0, Math.min(moves.length - 1, i));
+    const clamped = Math.max(-1, Math.min(moves.length - 1, i));
     setPly(clamped);
     setShowBest(false);
     setMode('step');
     if (!opts?.keepPlaying) setPlaying(false);
-    if (opts?.playSound) soundFor(moves[clamped]);
-  };
-
-  const startReview = () => {
-    if (!moves?.length) return;
-    stepTo(0, { playSound: true, keepPlaying: true });
-    setPlaying(moves.length > 1 && !(pauseOnMoments && momentSet.has(0)));
+    if (opts?.playSound && clamped >= 0) soundFor(moves[clamped]);
   };
 
   const togglePlay = () => {
     if (!moves?.length) return;
     if (playing) { setPlaying(false); return; }
     if (mode === 'summary' || ply >= moves.length - 1) {
-      startReview();
+      stepTo(-1, { keepPlaying: true });
+      setPlaying(true);
       return;
     }
     const next = ply + 1;
@@ -216,15 +212,15 @@ function GameReview({ gameId }: { gameId: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!moves?.length || target?.closest?.('input, textarea, [role="application"]')) return;
+      if (!moves?.length || target?.closest?.('input, textarea')) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (mode === 'summary') stepTo(0, { playSound: true });
+        if (mode === 'summary') stepTo(-1);
         else if (ply < moves.length - 1) stepTo(ply + 1, { playSound: true });
       }
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        if (mode === 'step' && ply > 0) stepTo(ply - 1);
+        if (mode === 'step' && ply >= 0) stepTo(ply - 1);
       }
       if (e.key === ' ' && !target?.closest?.('button')) {
         e.preventDefault();
@@ -242,8 +238,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const me = meOf(game, player, t.common.you);
   const pc = game.playerColor;
   const orientation = pc === 'w' ? 'white' : 'black';
-  const start = new Chess(game.startFen ?? undefined);
-  const startFen = start.fen();
+  const startFen = moves?.[0]?.fenBefore ?? new Chess(game.startFen).fen();
   const res = resultWord(game);
 
   // Fallback board data before analysis finishes
@@ -253,18 +248,18 @@ function GameReview({ gameId }: { gameId: string }) {
     c.loadPgn(game.pgn);
     return c.history({ verbose: true });
   })();
-  const finalFen = moves ? (moves[moves.length - 1]?.fen ?? startFen) : (plainMoves?.length ? plainMoves[plainMoves.length - 1].after : startFen);
-
-  const cur = moves && ply >= 0 ? moves[ply] : null;
-  const boardFen = cur ? (showBest ? cur.fenBefore : cur.fen) : finalFen;
-  const lm = cur
-    ? (showBest ? null : { from: cur.uci.slice(0, 2), to: cur.uci.slice(2, 4) })
-    : moves?.length ? { from: moves[moves.length - 1].uci.slice(0, 2), to: moves[moves.length - 1].uci.slice(2, 4) }
-    : plainMoves?.length ? { from: plainMoves[plainMoves.length - 1].from, to: plainMoves[plainMoves.length - 1].to } : null;
+  // The summary shows the outcome. In step mode, -1 is the position before the first move.
+  const cur = moves?.[ply];
+  const displayed = mode === 'summary' ? moves?.at(-1) : cur;
+  const last = plainMoves?.at(-1);
+  const boardFen = displayed ? (showBest ? displayed.fenBefore : displayed.fen) : last?.after ?? startFen;
+  const lm = displayed
+    ? (showBest ? null : { from: displayed.uci.slice(0, 2), to: displayed.uci.slice(2, 4) })
+    : last ? { from: last.from, to: last.to } : null;
   const mate = mateSquare(boardFen);
   const stalemate = mate ? null : stalemateSquare(boardFen);
   const evals = moves ? [0, ...moves.map((m) => m.evalCp)] : [];
-  const curEval = cur ? (showBest ? (ply > 0 ? moves![ply - 1].evalCp : 0) : cur.evalCp) : evals[evals.length - 1] ?? 0;
+  const curEval = showBest ? evals[ply] : displayed?.evalCp ?? 0;
   const isStalemate = game.endReason === 'stalemate';
   const resultChip = res.open ? `${t.play.reason.unfinished} · *`
     : isStalemate ? `${t.play.stalemateLabel} (${t.review.resultShort.draw}) · ${game.result}`
@@ -278,18 +273,24 @@ function GameReview({ gameId }: { gameId: string }) {
         </Chip>} />
       <div className="board-row flex gap-3">
         <EvalBar cp={curEval} orientation={orientation} />
-        <Board fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
+        <Board drawing={drawing ? 'pencil' : 'right-click'} fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
       <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' || game.imported.source === 'lichess' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
-        right={
+        right={<>
+          <button type="button" aria-pressed={drawing} aria-label={t.review.draw}
+            title={drawing ? t.review.stopDrawing : t.review.drawHelp}
+            className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${drawing ? 'bg-cobalt text-white' : 'text-muted hover:bg-card'}`}
+            onClick={() => { setPlaying(false); setDrawing(!drawing); }}>
+            <Pencil size={20} aria-hidden />
+          </button>
           <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
             style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
             <span className="hidden sm:inline">{resultChip}</span>
             <span className="sm:hidden">{game.result}</span>
           </span>
-        } />
+        </>} />
     </>
   );
 
@@ -400,43 +401,45 @@ function GameReview({ gameId }: { gameId: string }) {
             </tbody>
           </table>
           {game.review?.engine && <p className="text-sm text-muted">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
-          <PrimaryButton color="cobalt" small onClick={startReview} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
+          <PrimaryButton color="cobalt" small onClick={() => stepTo(-1)} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
         </Card>
       } />
     );
   }
 
   // Step state
-  const m = cur!;
-  const line = coachLine(m, moveNumberLabel(m.fenBefore), m.color === pc);
-  const atStart = ply <= 0;
+  const m = cur;
+  const line = m && coachLine(m, moveNumberLabel(m.fenBefore), m.color === pc);
+  const atStart = ply < 0;
   const atEnd = ply >= moves.length - 1;
   return (
     <Layout board={boardCol} panel={
       <Card className="review-panel flex flex-col gap-3 !p-4">
         <div className="flex items-center justify-between gap-2 text-sm font-bold">
-          <span className="truncate tabular-nums">{t.review.moveOf(ply + 1, moves.length)} · {m.color === pc ? t.common.you : char.first}</span>
+          <span className="truncate tabular-nums">{m ? <>{t.review.moveOf(ply + 1, moves.length)} · {m.color === pc ? t.common.you : char.first}</> : t.review.startPosition}</span>
           <button type="button" onClick={() => { setPlaying(false); setMode('summary'); setPly(-1); setShowBest(false); }}
             className="cursor-pointer hover:underline text-[var(--cobalt-text)]">
             {atEnd ? t.review.finish : t.review.summary}
           </button>
         </div>
-        <CoachBubble className="review-coach" size={48} tint={RATING_META[m.rating].tint}
-          header={{ rating: m.rating, title: line.title }}>
-          <div key={ply} className="h-full overflow-y-auto">{line.text}</div>
+        <CoachBubble className="review-coach" size={48} tint={m ? RATING_META[m.rating].tint : 'var(--cobalt-tint)'}
+          header={m && line ? { rating: m.rating, title: line.title } : undefined}>
+          <div key={ply} className="h-full overflow-y-auto">{line?.text ?? t.review.startHint}</div>
         </CoachBubble>
         <div className="flex items-center justify-between gap-2 h-9">
-          <button type="button" className="text-[15px] font-bold enabled:underline enabled:cursor-pointer disabled:text-muted truncate"
-            disabled={m.bestUci === m.uci} onClick={() => { setPlaying(false); setShowBest(v => !v); }} aria-pressed={showBest}>
-            {m.bestUci === m.uci ? RATING_META.best.label : showBest ? t.review.hideBest : t.review.showBest} · {m.bestSan}
-          </button>
-          <EvalChip cp={m.evalCp} mate={m.mate} />
+          {m && <>
+            <button type="button" className="text-[15px] font-bold enabled:underline enabled:cursor-pointer disabled:text-muted truncate"
+              disabled={m.bestUci === m.uci} onClick={() => { setPlaying(false); setShowBest(v => !v); }} aria-pressed={showBest}>
+              {m.bestUci === m.uci ? RATING_META.best.label : showBest ? t.review.hideBest : t.review.showBest} · {m.bestSan}
+            </button>
+            <EvalChip cp={m.evalCp} mate={m.mate} />
+          </>}
         </div>
         <MoveList moves={moves} active={ply} onPick={stepTo} startsBlack={startFen.split(' ')[1] === 'b'}
           startNumber={Number(startFen.split(' ')[5])} className="review-moves h-44" />
         <EvalGraph values={evals} current={ply + 1} onPick={i => stepTo(i - 1)} />
         <div className="grid grid-cols-5 gap-2">
-          <SecondaryButton className="!px-0" aria-label={t.review.firstMove} title={t.review.firstMove} disabled={atStart} onClick={() => stepTo(0)}><ChevronsLeft aria-hidden /></SecondaryButton>
+          <SecondaryButton className="!px-0" aria-label={t.review.startPosition} title={t.review.startPosition} disabled={atStart} onClick={() => stepTo(-1)}><ChevronsLeft aria-hidden /></SecondaryButton>
           <SecondaryButton className="!px-0" aria-label={t.review.prevMove} title={t.review.prevMove} disabled={atStart} onClick={() => stepTo(ply - 1)}><ChevronLeft aria-hidden /></SecondaryButton>
           <PrimaryButton small color="cobalt" className="!px-0" aria-label={playing ? t.review.pause : t.review.play} title={playing ? t.review.pause : t.review.play} onClick={togglePlay}>
             {playing ? <Pause size={20} aria-hidden /> : <PlayIcon size={20} aria-hidden />}

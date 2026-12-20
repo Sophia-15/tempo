@@ -146,6 +146,8 @@ export const strings: Strings = {
     },
   },
   review: {
+    draw: 'Desenhar no tabuleiro', drawHelp: 'Toque para pintar uma casa ou arraste para desenhar uma seta. O botão direito também funciona com o lápis desativado.',
+    stopDrawing: 'Limpar desenhos e desativar o lápis',
     startReview: 'Começar análise', analysing: 'O Otto está estudando a partida…',
     accuracy: 'precisão', showBest: 'Mostrar melhor', hideBest: 'Esconder melhor', next: 'Próximo', finish: 'Concluir',
     equal: 'Igual', filters: 'Filtros', breakdown: 'Avaliações dos lances',
@@ -154,7 +156,8 @@ export const strings: Strings = {
     summary: 'Resumo', prev: 'Momento anterior', nextM: 'Próximo momento', last: 'Último momento',
     play: 'Reproduzir', pause: 'Pausar', pauseOnMoments: 'Pausar nos momentos-chave', keyMoment: 'Momento-chave',
     moveOf: (i, n) => `Lance ${i} de ${n}`,
-    firstMove: 'Primeiro lance', prevMove: 'Lance anterior', nextMove: 'Próximo lance', lastMove: 'Último lance',
+    startPosition: 'Posição inicial', startHint: 'Toque em Reproduzir para assistir à partida ou use a seta para a direita para ver o primeiro lance.',
+    prevMove: 'Lance anterior', nextMove: 'Próximo lance', lastMove: 'Último lance',
     counts: ['Brilhante', 'Ótimo', 'Melhor', 'Teórico', 'Erro', 'Capivarada'],
     notFound: 'Não foi possível encontrar essa partida.',
     pick: 'Escolha uma partida para analisar',

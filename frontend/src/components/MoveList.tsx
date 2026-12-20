@@ -16,7 +16,8 @@ export default function MoveList({ moves, active, onPick, startsBlack = false, s
       const box = ref.current;
       const top = el.offsetTop - box.offsetTop;
       if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTop = top - box.clientHeight / 2;
-    } else if (ref.current && active === moves.length - 1) ref.current.scrollTop = ref.current.scrollHeight;
+    } else if (ref.current && active === -1) ref.current.scrollTop = 0;
+    else if (ref.current && active === moves.length - 1) ref.current.scrollTop = ref.current.scrollHeight;
   }, [active, moves.length]);
 
   const rows: { n: number; w?: number; b?: number }[] = [];

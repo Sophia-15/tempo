@@ -151,7 +151,9 @@
   border-radius: var(--r-xs); overflow: hidden; user-select: none;
   box-shadow: 0 1cqw 3cqw var(--shadow);
 }
-.board.interactive { touch-action: none; }
+.board.interactive, .board.drawing { touch-action: none; }
+.board.drawing { -webkit-touch-callout: none; }
+.sq .painted-square { position: absolute; inset: 0; background: var(--bad); opacity: .62; pointer-events: none; }
 .sq { position: relative; }
 .sq.light { background: var(--sq-light); }
 .sq.dark { background: var(--sq-dark); }
@@ -222,7 +224,8 @@
   grid-template-rows: 46px minmax(0, 1fr);
   height: 184px;
 }
-.review-coach .bubble > :first-child {
+.review-coach .bubble > [aria-live]:only-child { grid-row: 1 / -1; }
+.review-coach .bubble > :first-child:not([aria-live]) {
   display: grid;
   grid-template-columns: 28px 1fr;
   margin-bottom: 0;

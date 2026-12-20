@@ -134,6 +134,8 @@ export const strings = {
     },
   },
   review: {
+    draw: 'Draw on the board', drawHelp: 'Tap a square to highlight it or drag to draw an arrow. Right-click also works with the pencil off.',
+    stopDrawing: 'Clear drawings and turn off the pencil',
     startReview: 'Start review', analysing: 'Otto is studying the game…',
     accuracy: 'accuracy', showBest: 'Show best', hideBest: 'Hide best', next: 'Next', finish: 'Finish',
     equal: 'Equal', filters: 'Filters', breakdown: 'Move ratings',
@@ -142,7 +144,8 @@ export const strings = {
     summary: 'Summary', prev: 'Previous moment', nextM: 'Next moment', last: 'Last moment',
     play: 'Play', pause: 'Pause', pauseOnMoments: 'Pause on key moments', keyMoment: 'Key moment',
     moveOf: (i: number, n: number) => `Move ${i} of ${n}`,
-    firstMove: 'First move', prevMove: 'Previous move', nextMove: 'Next move', lastMove: 'Last move',
+    startPosition: 'Starting position', startHint: 'Press Play to watch the game or use the right arrow to see the first move.',
+    prevMove: 'Previous move', nextMove: 'Next move', lastMove: 'Last move',
     counts: ['Brilliant', 'Great', 'Best', 'Book', 'Mistake', 'Blunder'],
     notFound: 'That game could not be found.',
     pick: 'Pick a game to review',

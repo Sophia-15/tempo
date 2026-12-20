@@ -17,6 +17,8 @@ export interface BoardProps {
   selected?: string | null;
   dots?: string[];
   arrows?: Arrow[];
+  /** Review drawings. The pencil also accepts primary clicks and touch. */
+  drawing?: 'right-click' | 'pencil';
   badge?: { square: string; kind: MoveRating } | null;
   /** Rating of the last move: tints its two squares in the rating colour and pops the badge onto the piece. */
   lastMoveRating?: MoveRating | null;
@@ -183,7 +185,7 @@ export default function Board(props: BoardProps) {
 }
 
 function BoardImpl({
-  fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate, stalemate,
+  fen, orientation = 'white', lastMove, selected, dots, arrows = [], drawing, badge, lastMoveRating, check, mate, stalemate,
   interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, className = '', label = t.a11y.board,
 }: BoardProps) {
   const flip = orientation === 'black';
@@ -321,8 +323,31 @@ function BoardImpl({
     return rcToSq(c, rr, flip);
   };
 
+  // Equal endpoints denote a painted square. Store board coordinates so drawings scale and flip with the pieces.
+  const [marks, setMarks] = useState<Arrow[]>([]);
+  const [stroke, setStroke] = useState<{ pointerId: number; from: string; to: string | null } | null>(null);
+  const clearDrawings = useCallback(() => {
+    setStroke(null);
+    setMarks(current => current.length ? [] : current);
+  }, []);
+  useEffect(clearDrawings, [fen, clearDrawings]);
+  useEffect(() => {
+    if (drawing !== 'pencil') clearDrawings();
+  }, [drawing, clearDrawings]);
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!interactive || promo || e.button !== 0) return;
+    if (promo || stroke || (drawing && (!e.isPrimary || drag))) return;
+    if (drawing && (e.button === 2 || (drawing === 'pencil' && e.button === 0))) {
+      const from = squareFromPoint(e.clientX, e.clientY);
+      if (!from) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setStroke({ pointerId: e.pointerId, from, to: from });
+      return;
+    }
+    if (e.button !== 0) return;
+    if (drawing && marks.length) clearDrawings();
+    if (!interactive) return;
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (!sq) return;
     const p = pieceAt(sq);
@@ -344,6 +369,12 @@ function BoardImpl({
     } else setSel(null);
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (stroke) {
+      if (e.pointerId !== stroke.pointerId) return;
+      const to = squareFromPoint(e.clientX, e.clientY);
+      if (to !== stroke.to) setStroke({ ...stroke, to });
+      return;
+    }
     if (!drag) {
       if (!interactive || e.pointerType !== 'mouse') return;
       const sq = squareFromPoint(e.clientX, e.clientY);
@@ -366,6 +397,18 @@ function BoardImpl({
     if (sq !== hoverSq) setHoverSq(sq);
   };
   const onPointerUp = (e: React.PointerEvent) => {
+    if (stroke) {
+      if (e.pointerId !== stroke.pointerId) return;
+      const { from } = stroke;
+      const to = squareFromPoint(e.clientX, e.clientY);
+      setStroke(null);
+      if (!to) return;
+      const matches = (mark: Arrow) => mark.from === from && mark.to === to;
+      setMarks(current => current.some(matches)
+        ? current.filter(mark => !matches(mark))
+        : [...current, { from, to, color: 'var(--cobalt)' }]);
+      return;
+    }
     if (!drag) return;
     const sq = squareFromPoint(e.clientX, e.clientY);
     const d = drag;
@@ -405,6 +448,16 @@ function BoardImpl({
   const dropOk = !!(drag?.moved && hoverSq && hoverSq !== drag.from);
   const dotSet = new Set(dotSquares);
 
+  const painted = new Set<string>();
+  const visibleArrows = [...arrows];
+  for (const mark of marks) {
+    if (mark.from === mark.to) painted.add(mark.from);
+    else visibleArrows.push(mark);
+  }
+  if (stroke?.to && stroke.from !== stroke.to) {
+    visibleArrows.push({ from: stroke.from, to: stroke.to, color: 'var(--cobalt)' });
+  }
+
   const squares = [];
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -416,6 +469,7 @@ function BoardImpl({
           className={`sq ${light ? 'light' : 'dark'} ${hl.has(sq) ? 'hl' : ''} ${sel === sq ? 'sel' : ''}`}
           style={rated && (sq === lastMove!.from || sq === lastMove!.to) && sel !== sq ? { ['--rate' as string]: rated.color } : undefined}>
           {rated && (sq === lastMove!.from || sq === lastMove!.to) && sel !== sq && <div className="rate-tint" />}
+          {painted.has(sq) && <div className="painted-square" />}
           {dropOk && hoverSq === sq && <div className="drop-target" />}
           {(check === sq || mate === sq) && <div className="check-glow" />}
           {stalemate === sq && <div className="stalemate-glow" />}
@@ -453,7 +507,7 @@ function BoardImpl({
     <div className={`board-wrap ${className}`}>
       <div
         ref={boardRef}
-        className={`board ${interactive ? 'interactive' : ''} ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
+        className={`board ${drawing === 'pencil' ? 'drawing' : ''} ${interactive ? 'interactive' : ''} ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
         role="application"
         aria-label={`${label}. ${interactive ? t.a11y.keys : ''}`}
         tabIndex={interactive ? 0 : -1}
@@ -462,9 +516,15 @@ function BoardImpl({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => { setDrag(null); setHoverSq(null); }}
+        onContextMenu={drawing ? e => e.preventDefault() : undefined}
+        onLostPointerCapture={e => { if (stroke?.pointerId === e.pointerId) setStroke(null); }}
+        onPointerCancel={e => {
+          if (stroke?.pointerId === e.pointerId) setStroke(null);
+          setDrag(null);
+          setHoverSq(null);
+        }}
         onPointerLeave={() => setGrab(false)}
-        style={{ cursor: drag?.moved ? 'grabbing' : interactive && (grab || (sel && !drag)) ? (grab ? 'grab' : 'pointer') : 'default' }}
+        style={{ cursor: drawing === 'pencil' || stroke ? 'crosshair' : drag?.moved ? 'grabbing' : interactive && (grab || (sel && !drag)) ? (grab ? 'grab' : 'pointer') : 'default' }}
       >
         {squares}
         {pieces.map((p) => {
@@ -477,9 +537,9 @@ function BoardImpl({
             </div>
           );
         })}
-        {arrows.length > 0 && (
+        {visibleArrows.length > 0 && (
           <svg className="arrows" viewBox="0 0 800 800" aria-hidden>
-            {arrows.map((a, i) => {
+            {visibleArrows.map((a, i) => {
               const f = sqToRC(a.from, flip), to = sqToRC(a.to, flip);
               const x1 = f.c * 100 + 50, y1 = f.r * 100 + 50, x2 = to.c * 100 + 50, y2 = to.r * 100 + 50;
               const dc = Math.abs(to.c - f.c), dr = Math.abs(to.r - f.r);
