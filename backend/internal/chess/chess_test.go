@@ -22,12 +22,14 @@ func TestGlicko2AndPuzzleRating(t *testing.T) {
 		t.Fatalf("expected rating drop & preserved best on loss, got %+v", loss)
 	}
 
-	// Fast clean solve scores 1.0; hint scores 0.25.
-	if s := chess.PuzzleScore(1200, 4, true, false, 8, 2); s != 1.0 {
+	// Only unassisted attempts affect the rating.
+	if s := chess.PuzzleScore(1200, 4, true, 8, 2); s != 1.0 {
 		t.Fatalf("fast clean puzzle score = %v, want 1.0", s)
 	}
-	if s := chess.PuzzleScore(1200, 4, true, true, 8, 2); s != 0.25 {
-		t.Fatalf("hint puzzle score = %v, want 0.25", s)
+	for _, solved := range []bool{true, false} {
+		if got := chess.RatePuzzle(r, 1200, 4, solved, true, 8, 2, now.Add(time.Hour)); got != r {
+			t.Fatalf("hint changed rating state: %+v", got)
+		}
 	}
 }
 

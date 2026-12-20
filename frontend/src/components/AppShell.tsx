@@ -22,6 +22,7 @@ const ITEMS: { id: Section; to: string; label: string; Icon: typeof House }[] = 
 const SUB: Partial<Record<Section, { to: string; label: string; match: (p: string) => boolean }[]>> = {
   learn: [
     { to: '/learn/openings', label: t.nav.openings, match: (p) => p.startsWith('/learn/openings') },
+    { to: '/learn/tactics', label: t.nav.tactics, match: (p) => p.startsWith('/learn/tactics') },
     { to: '/review', label: t.nav.review, match: (p) => p.startsWith('/review') },
     { to: '/learn/endgames', label: t.nav.endgames, match: (p) => p.startsWith('/learn/endgames') },
     { to: '/learn/analysis', label: t.nav.analysis, match: (p) => p.startsWith('/learn/analysis') },

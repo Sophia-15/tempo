@@ -361,7 +361,7 @@ export const useStore = create<State>((set, get) => {
           vol: res.puzzleVol,
           best: res.puzzleBest,
           history:
-            (mode ?? a.mode) === 'rated'
+            res.attempt.mode === 'rated' && !res.attempt.usedHint
               ? [...cur.puzzle.history, { date: res.attempt.at, value: res.puzzleValue }].slice(-2000)
               : cur.puzzle.history,
         };

@@ -150,6 +150,32 @@ func TestPhase3EndToEndGameplayPuzzlesSRSAndBootstrap(t *testing.T) {
 		t.Fatalf("expected positive puzzle delta & points, got %+v", attRes)
 	}
 
+	var historyBefore, historyAfter int
+	const historyQuery = "SELECT COUNT(*) FROM rating_history WHERE kind = 'puzzle'"
+	if err := db.Writer.QueryRowContext(ctx, historyQuery).Scan(&historyBefore); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		`{"mode":"rated","solved":true,"usedHint":true,"correctMoves":1}`,
+		`{"mode":"rated","solved":false,"usedHint":true,"missed":true}`,
+		`{"mode":"custom","solved":true,"usedHint":false,"correctMoves":1}`,
+	} {
+		rec := do(http.MethodPost, "/api/v1/puzzles/puz1/attempts", body)
+		var practice puzzle.AttemptResult
+		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &practice) != nil {
+			t.Fatalf("record practice: %s", rec.Body.String())
+		}
+		if practice.Attempt.Mode != "custom" || practice.RatingDelta != 0 || practice.PuzzleValue != attRes.PuzzleValue || practice.PuzzleRD != attRes.PuzzleRD {
+			t.Fatalf("unexpected practice result: %+v", practice)
+		}
+	}
+	if err := db.Writer.QueryRowContext(ctx, historyQuery).Scan(&historyAfter); err != nil {
+		t.Fatal(err)
+	}
+	if historyAfter != historyBefore {
+		t.Fatal("practice changed puzzle rating history")
+	}
+
 	// 5. Create custom opening -> review line with FSRS-5 -> record Arena result.
 	opRec := do(http.MethodPost, "/api/v1/openings/custom", `{
 		"name":"Vienna Gambit","side":"w","key":"e4 e5 Nc3",

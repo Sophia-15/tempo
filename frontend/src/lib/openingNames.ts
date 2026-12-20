@@ -79,7 +79,7 @@ const NOUN: Record<string, Noun> = {
   Winter: { pt: 'Inverno', g: 'm' }, Toilet: { pt: 'Privada', g: 'f' }, Canal: { pt: 'Canal', g: 'm' }, Cave: { pt: 'Caverna', g: 'f' },
   Beach: { pt: 'Praia', g: 'f' }, Meadow: { pt: 'Prado', g: 'm' }, Mafia: { pt: 'Máfia', g: 'f' }, Cavalry: { pt: 'Cavalaria', g: 'f' },
   Sodium: { pt: 'Sódio', g: 'm' }, Plasma: { pt: 'Plasma', g: 'm' }, Apocalypse: { pt: 'Apocalipse', g: 'm' }, Millennium: { pt: 'Milênio', g: 'm' },
-  Halloween: { pt: 'Halloween', g: 'm' }, Siesta: { pt: 'Sesta', g: 'f' }, Gossip: { pt: 'Fofoca', g: 'f' }, Brick: { pt: 'Tijolo', g: 'm' },
+  Halloween: { pt: 'Halloween', g: 'm' }, Fantasy: { pt: 'Fantasia', g: 'f' }, Siesta: { pt: 'Sesta', g: 'f' }, Gossip: { pt: 'Fofoca', g: 'f' }, Brick: { pt: 'Tijolo', g: 'm' },
   Corkscrew: { pt: 'Saca-rolhas', g: 'm' }, Bayonet: { pt: 'Baioneta', g: 'f' }, Banker: { pt: 'Banqueiro', g: 'm' }, Boor: { pt: 'Grosseirão', g: 'm' },
   Doll: { pt: 'Boneca', g: 'f' }, Ark: { pt: 'Arca', g: 'f' }, Fort: { pt: 'Forte', g: 'm' },
   // Pieces
@@ -117,7 +117,7 @@ const MULTI: Record<string, string> = {
   "Fool's Mate": 'Mate do Louco', 'Fool’s Mate': 'Mate do Louco', "Scholar's Mate": 'Mate do Pastor', 'Scholar’s Mate': 'Mate do Pastor',
   "Legal's Mate": 'Mate de Legal', 'Legal’s Mate': 'Mate de Legal', 'Open Games': 'Partidas Abertas', 'Semi-Open Games': 'Partidas Semiabertas',
   'Closed Games': 'Partidas Fechadas', 'Ruy Lopez': 'Ruy López', 'Santa Maria': 'Santa Maria', 'Van der': 'Van der', 'Van Geet': 'Van Geet',
-  'Main Line': 'Linha Principal',
+  'Main Line': 'Linha Principal', 'Fried Liver': 'Fried Liver', 'Alien Gambit': 'Gambito Alien',
 };
 /** Several words read as one noun ("Variante do Peão Envenenado"). */
 const MULTI_NOUN: Record<string, Noun> = {

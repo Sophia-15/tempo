@@ -25,6 +25,7 @@ const loaders = {
   Settings: () => import('./pages/Settings'),
   Analysis: () => import('./pages/Analysis'),
   Endgames: () => import('./pages/Endgames'),
+  Tactics: () => import('./pages/Tactics'),
 };
 /** After a new release the old file names are gone: reload once to pick up the new ones. */
 const screen = (load: () => Promise<{ default: React.ComponentType }>) => lazy(() => load().catch((err) => {
@@ -45,6 +46,7 @@ const Progress = screen(loaders.Progress);
 const Settings = screen(loaders.Settings);
 const Analysis = screen(loaders.Analysis);
 const Endgames = screen(loaders.Endgames);
+const Tactics = screen(loaders.Tactics);
 
 const whenIdle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
 
@@ -221,6 +223,7 @@ export default function App() {
         <Route path="/puzzles/:mode" element={<PuzzleSolve />} />
         <Route path="/learn" element={<Navigate to="/learn/openings" replace />} />
         <Route path="/learn/openings" element={<Openings />} />
+        <Route path="/learn/tactics" element={<Tactics />} />
         <Route path="/learn/endgames" element={<Endgames />} />
         <Route path="/learn/analysis" element={<Analysis />} />
         <Route path="/characters" element={<Characters />} />

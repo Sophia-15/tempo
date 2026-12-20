@@ -1,3 +1,4 @@
+import PuzzleRatingToggle from '../components/PuzzleRatingToggle';
 import BackLink from '../components/BackLink';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -11,7 +12,7 @@ import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { fetchRepertoire, type Repertoire } from '../lib/repertoire';
 import { CUSTOM_THEMES, THEME_LABELS, fetchDailyPuzzle, fetchNextPuzzle, fetchPuzzleCount, fetchRushBatch, mateIn } from '../lib/puzzles';
-import { ratePuzzle, speedOf, targetSeconds, type Speed } from '../lib/puzzleRating';
+import { isProvisional, ratePuzzle, speedOf, targetSeconds, type Speed } from '../lib/puzzleRating';
 import { puzzlePoints, tierPosition } from '../lib/points';
 import { dayKey } from '../lib/streak';
 import { playMoveSound, sound } from '../lib/sound';
@@ -297,8 +298,28 @@ function ResultBox({ solved, missed, usedHint, delta, points, speed, onNext, nex
   );
 }
 
+function PlayerPuzzleRating() {
+  const rating = useStore(s => s.player.puzzle);
+  return (
+    <span className="inline-flex items-baseline gap-2 text-sm font-bold text-muted">
+      {t.puzzles.yourRating}
+      <span className="num text-[20px] text-ink">{rating.value}{isProvisional(rating) ? '?' : ''}</span>
+    </span>
+  );
+}
+
+function PuzzleHeader({ to = '/puzzles', label = t.puzzles.title }: { to?: string; label?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <BackLink to={to} label={label} />
+      <PlayerPuzzleRating />
+    </div>
+  );
+}
+
 function Single({ mode }: { mode: 'rated' | 'daily' }) {
   const navigate = useNavigate();
+  const rated = usePrefs(s => s.ratedPuzzles);
   const player = useStore((s) => s.player);
   const record = useRecord();
   const seen = useMemo(() => new Set(useStore.getState().attempts.map((a) => a.puzzleId)), []);
@@ -336,10 +357,12 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
   const onFinish = useCallback(async (r: RunResult) => {
     if (!puzzle) return;
     seen.add(puzzle.id);
-    const res = await record(mode, puzzle, r);
-    setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, delta: mode === 'rated' ? res.ratingDelta : null, points: res.points,
+    // Keep selecting puzzles at the chosen difficulty. Save unrated attempts as practice.
+    const attemptMode = mode === 'rated' && (!rated || r.usedHint) ? 'custom' : mode;
+    const res = await record(attemptMode, puzzle, r);
+    setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, delta: attemptMode === 'rated' ? res.ratingDelta : null, points: res.points,
       speed: mode === 'rated' ? speedOf(puzzle, r.seconds) : undefined });
-  }, [puzzle, record, mode, seen]);
+  }, [puzzle, record, mode, seen, rated]);
   const run = useRunner(dailyDone ? null : puzzle, onFinish);
   const ticking = useTicker(run.status === 'playing' && mode === 'rated');
 
@@ -360,7 +383,7 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={orientation} />} panel={
       <div className="card flex flex-col gap-5">
-        {!(mode === 'daily' && result) && <BackLink to="/puzzles" label={t.puzzles.title} />}
+        {!(mode === 'daily' && result) && <PuzzleHeader />}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="label text-muted">{mode === 'daily' ? t.puzzles.daily : `${t.puzzles.diff[player.settings.difficulty]} · ${puzzle.rating}`}</span>
           {mode === 'rated' && (
@@ -371,6 +394,12 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
             </span>
           )}
         </div>
+        {mode === 'rated' && (
+          <div className="flex items-center justify-between gap-3">
+            <PuzzleRatingToggle hinted={run.hintLevel > 0} locked={run.feedback !== null || !!result} />
+            {run.hintLevel > 0 && <span role="status" className="text-sm font-semibold text-muted">{t.puzzles.hintUnrated}</span>}
+          </div>
+        )}
         <Coach run={run} tint="var(--sun-tint)">
           {coachLine(run) ?? <Goal p={puzzle} side={run.side} />}
         </Coach>
@@ -485,7 +514,10 @@ function Rush() {
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
         <div className="flex items-center justify-between">
-          <span className="big-num text-[56px]" aria-label={`${score} solved`}>{score}</span>
+          <div className="flex flex-col">
+            <span className="big-num text-[56px]" aria-label={`${score} solved`}>{score}</span>
+            <PlayerPuzzleRating />
+          </div>
           <div className="flex flex-col items-end gap-2">
             {config !== 'survival' && <span className="num tracking-[0.01em] text-[24px] px-3 py-1 rounded-[8px] bg-ink text-on-ink" aria-label={t.a11y.timeLeft}>{fmt(left)}</span>}
             <div className="flex gap-1" aria-label={`${3 - misses} lives left`}>
@@ -582,11 +614,13 @@ function Custom() {
   const run = useRunner(phase === 'run' ? puzzle : null, onFinish);
 
   if (phase === 'setup') {
-    const fromProgress = params.get('from') === 'progress';
+    const from = params.get('from');
+    const backTo = from === 'progress' ? '/progress' : from === 'tactics' ? '/learn/tactics' : '/puzzles';
+    const backLabel = from === 'progress' ? t.nav.progress : from === 'tactics' ? t.nav.tactics : t.puzzles.title;
     return (
       <div className="custom-puzzles flex flex-col gap-5">
         <header className="flex items-center gap-3 -ml-3">
-          <BackLink to={fromProgress ? '/progress' : '/puzzles'} label={fromProgress ? t.nav.progress : t.puzzles.title} />
+          <BackLink to={backTo} label={backLabel} />
           <h1 className="h1">{t.puzzles.customTitle}</h1>
         </header>
         <Card className="custom-builder !p-0 overflow-hidden">
@@ -646,7 +680,7 @@ function Custom() {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
-        <BackLink to="/puzzles" label={t.puzzles.title} />
+        <PuzzleHeader />
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="label text-muted">{t.puzzles.custom}{puzzle ? ` · ${puzzle.rating}` : ''}</span>
           <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
@@ -715,8 +749,8 @@ function OpeningPuzzles() {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
       <div className="card flex flex-col gap-5">
+        <PuzzleHeader to={`/learn/openings?o=${repId}`} label={rep?.name ?? t.nav.openings} />
         <div className="flex items-center justify-between gap-2">
-          <BackLink to={`/learn/openings?o=${repId}`} label={rep?.name ?? t.nav.openings} />
           <span className="label text-muted flex-1">{rep?.name ?? t.openings.modes.puzzles} · {puzzle.rating}</span>
           <span className="num text-[16px]">{count.solved}/{count.tried}</span>
         </div>

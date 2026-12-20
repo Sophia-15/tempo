@@ -22,13 +22,12 @@ const (
 	glickoTau   = 0.5
 	glickoEps   = 0.000001
 
-	PuzzleRD      = 75.0
-	ArenaRD       = 100.0
-	BotRD         = 50.0
-	slowFloor     = 0.35
-	slowAfter     = 4.0
-	hintScore     = 0.25
-	partialMax    = 0.2
+	PuzzleRD   = 75.0
+	ArenaRD    = 100.0
+	BotRD      = 50.0
+	slowFloor  = 0.35
+	slowAfter  = 4.0
+	partialMax = 0.2
 )
 
 var rdPerDay = math.Sqrt((350.0*350.0 - 50.0*50.0) / 365.0)
@@ -133,19 +132,13 @@ func PuzzleTargetSeconds(puzzleRating, movesCount int) float64 {
 }
 
 // PuzzleScore computes the 0..1 Glicko-2 score for a puzzle attempt.
-func PuzzleScore(puzzleRating, movesCount int, solved, usedHint bool, seconds, correctMoves int) float64 {
+func PuzzleScore(puzzleRating, movesCount int, solved bool, seconds, correctMoves int) float64 {
 	playerMoves := movesCount / 2
 	if playerMoves < 1 {
 		playerMoves = 1
 	}
 	if !solved {
-		if usedHint {
-			return 0
-		}
 		return partialMax * math.Min(1.0, float64(correctMoves)/float64(playerMoves))
-	}
-	if usedHint {
-		return hintScore
 	}
 	tSec := PuzzleTargetSeconds(puzzleRating, movesCount)
 	if float64(seconds) <= tSec {
@@ -157,6 +150,9 @@ func PuzzleScore(puzzleRating, movesCount int, solved, usedHint bool, seconds, c
 
 // RatePuzzle updates a player's puzzle Glicko-2 rating.
 func RatePuzzle(r RatingState, puzzleRating, movesCount int, solved, usedHint bool, seconds, correctMoves int, now time.Time) RatingState {
-	score := PuzzleScore(puzzleRating, movesCount, solved, usedHint, seconds, correctMoves)
+	if usedHint {
+		return r
+	}
+	score := PuzzleScore(puzzleRating, movesCount, solved, seconds, correctMoves)
 	return Glicko2(r, puzzleRating, PuzzleRD, score, now)
 }

@@ -69,6 +69,10 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 	default:
 		return nil, fmt.Errorf("%w: invalid puzzle mode", ErrValidation)
 	}
+	// Older clients can still submit a hinted attempt as rated. Store it as practice.
+	if in.Mode == "rated" && in.UsedHint {
+		in.Mode = "custom"
+	}
 	if in.Seconds < 0 {
 		in.Seconds = 0
 	}
@@ -180,6 +184,7 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 
 		ratingDelta := 0
 		if in.Mode == "rated" {
+			puzUpdatedRaw = nowStr
 			before := puz.Value
 			puz = chess.RatePuzzle(puz, puzRating, len(moves), in.Solved, in.UsedHint, in.Seconds, in.CorrectMoves, now)
 			ratingDelta = puz.Value - before
@@ -209,7 +214,7 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 			 SET puzzle_rating = ?, puzzle_rd = ?, puzzle_vol = ?, puzzle_best = ?, puzzle_updated_at = ?,
 			     puzzle_points = ?, puzzle_hardest_solved = ?, updated_at = ?
 			 WHERE user_id = ?`,
-			puz.Value, puz.RD, puz.Vol, puz.Best, nowStr, puzzlePoints, newHardestVal, nowStr, userID,
+			puz.Value, puz.RD, puz.Vol, puz.Best, puzUpdatedRaw, puzzlePoints, newHardestVal, nowStr, userID,
 		); err != nil {
 			return err
 		}

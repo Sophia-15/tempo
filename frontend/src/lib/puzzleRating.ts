@@ -10,7 +10,6 @@ export const PUZZLE_RD = 75;
 /** Scores, all tunable. */
 const SLOW_FLOOR = 0.35;   // a correct but very slow solve
 const SLOW_AFTER = 4;      // times the target time at which the floor is reached
-const HINT_SCORE = 0.25;   // solved, but with a hint
 const PARTIAL_MAX = 0.2;   // failed: up to this much for the moves found before the mistake
 
 /** Moves the player has to find (the first move in the line is the opponent's). */
@@ -28,9 +27,8 @@ export interface Attempt { solved: boolean; usedHint: boolean; seconds: number; 
 export type Speed = 'fast' | 'ok' | 'slow';
 
 /** The game score this attempt counts as, from 0 (loss) to 1 (win). */
-export function puzzleScore(p: Puzzle, a: Attempt): number {
-  if (!a.solved) return a.usedHint ? 0 : PARTIAL_MAX * Math.min(1, a.correctMoves / playerMoves(p));
-  if (a.usedHint) return HINT_SCORE;
+function puzzleScore(p: Puzzle, a: Attempt): number {
+  if (!a.solved) return PARTIAL_MAX * Math.min(1, a.correctMoves / playerMoves(p));
   const T = targetSeconds(p);
   if (a.seconds <= T) return 1;
   const over = Math.min(1, (a.seconds - T) / ((SLOW_AFTER - 1) * T));
@@ -43,6 +41,7 @@ export function speedOf(p: Puzzle, seconds: number): Speed {
 }
 
 export function ratePuzzle(r: Rating, p: Puzzle, a: Attempt): Rating {
+  if (a.usedHint) return r;
   return glicko2(r, p.rating, PUZZLE_RD, puzzleScore(p, a));
 }
 

@@ -22,6 +22,16 @@ const FAMILIES: FamilySpec[] = [
     members: [
       { id: 'italian', en: 'Classical & Two Knights', pt: 'Clássica e Dois Cavalos' },
       { id: 'evans', en: 'Evans Gambit', pt: 'Gambito Evans' },
+      { id: 'fried-liver', en: 'Fried Liver Attack (6.Nxf7)', pt: 'Ataque Fried Liver (6.Nxf7)' },
+      { id: 'nakhmanson-gambit', en: 'Nakhmanson Gambit (6.Nc3)', pt: 'Gambito Nakhmanson (6.Nc3)' },
+      { id: 'vs-rousseau-gambit', en: 'Against the Rousseau (3...f5)', pt: 'Contra o Rousseau (3...f5)' },
+    ],
+  },
+  {
+    id: 'fam-kings-knight-w', name: 'King’s Knight Opening', side: 'w', key: 'e4 e5 Nf3',
+    members: [
+      { id: 'kings-knight', en: 'Main Lines', pt: 'Linhas Principais' },
+      { id: 'vs-stafford-gambit', en: 'Against the Stafford Gambit', pt: 'Contra o Gambito Stafford' },
     ],
   },
   {
@@ -29,6 +39,7 @@ const FAMILIES: FamilySpec[] = [
     members: [
       { id: 'spanish-four-knights', en: 'Spanish (4.Bb5)', pt: 'Espanhola (4.Bb5)' },
       { id: 'four-knights-a3', en: '4.a3 Variation', pt: 'Variante 4.a3' },
+      { id: 'halloween-gambit', en: 'Halloween Gambit (4.Nxe5)', pt: 'Gambito Halloween (4.Nxe5)' },
     ],
   },
   {
@@ -69,7 +80,17 @@ const FAMILIES: FamilySpec[] = [
     members: [
       { id: 'vs-caro-kann', en: 'Advance (3.e5)', pt: 'Avanço (3.e5)' },
       { id: 'exchange-caro-kann', en: 'Exchange (3.exd5)', pt: 'Troca (3.exd5)' },
+      { id: 'caro-kann-fantasy', en: 'Fantasy (3.f3)', pt: 'Fantasia (3.f3)' },
       { id: 'hillbilly-attack', en: 'Hillbilly (2.Bc4)', pt: 'Hillbilly (2.Bc4)' },
+      { id: 'alien-gambit', en: 'Alien Gambit (6.Nxf7)', pt: 'Gambito Alien (6.Nxf7)' },
+      { id: 'martian-gambit', en: 'Martian Gambit (7.Ne6)', pt: 'Gambito Marciano (7.Ne6)' },
+    ],
+  },
+  {
+    id: 'fam-vs-scandinavian-w', name: 'Against the Scandinavian', side: 'w', key: 'e4 d5',
+    members: [
+      { id: 'vs-scandinavian', en: 'Main Line (2.exd5)', pt: 'Linha Principal (2.exd5)' },
+      { id: 'tennison-gambit', en: 'Tennison Gambit (2.Nf3)', pt: 'Gambito Tennison (2.Nf3)' },
     ],
   },
   {
@@ -93,6 +114,8 @@ const FAMILIES: FamilySpec[] = [
     members: [
       { id: 'caro-kann', en: 'Modern (3...c5 & 4...Nf6)', pt: 'Moderna (3...c5 e 4...Nf6)' },
       { id: 'caro-kann-classical', en: 'Classical (3...Bf5 & 4...Bf5)', pt: 'Clássica (3...Bf5 e 4...Bf5)' },
+      { id: 'vs-alien-gambit', en: 'Against the Alien Gambit', pt: 'Contra o Gambito Alien' },
+      { id: 'vs-martian-gambit', en: 'Against the Martian Gambit', pt: 'Contra o Gambito Marciano' },
     ],
   },
   {
@@ -113,13 +136,19 @@ const FAMILIES: FamilySpec[] = [
       { id: 'scandinavian', en: '3...Qd6', pt: '3...Qd6' },
       { id: 'scandinavian-qa5', en: '3...Qa5', pt: '3...Qa5' },
       { id: 'portuguese-gambit', en: 'Portuguese Gambit (2...Nf6)', pt: 'Gambito Português (2...Nf6)' },
+      { id: 'vs-tennison-gambit', en: 'Against the Tennison Gambit', pt: 'Contra o Gambito Tennison' },
     ],
   },
   {
     id: 'fam-e5-b', name: 'Open Games: 1...e5', side: 'b', key: 'e4 e5',
     members: [
       { id: 'e5', en: 'Main Repertoire', pt: 'Repertório Principal' },
+      { id: 'vs-fried-liver', en: 'Against the Fried Liver (5...Na5)', pt: 'Contra o Fried Liver (5...Na5)' },
       { id: 'traxler', en: 'Traxler Counterattack', pt: 'Contra-ataque Traxler' },
+      { id: 'stafford-gambit', en: 'Stafford Gambit (3...Nc6)', pt: 'Gambito Stafford (3...Nc6)' },
+      { id: 'rousseau-gambit', en: 'Rousseau Gambit (3...f5)', pt: 'Gambito Rousseau (3...f5)' },
+      { id: 'vs-halloween-gambit', en: 'Against the Halloween Gambit', pt: 'Contra o Gambito Halloween' },
+      { id: 'vs-nakhmanson-gambit', en: 'Against the Nakhmanson Gambit', pt: 'Contra o Gambito Nakhmanson' },
       { id: 'jaenisch-gambit', en: 'Schliemann (vs Ruy Lopez)', pt: 'Schliemann (contra Ruy López)' },
       { id: 'vs-vienna', en: 'Against the Vienna', pt: 'Contra a Vienense' },
     ],
@@ -136,6 +165,7 @@ const FAMILIES: FamilySpec[] = [
     id: 'fam-benoni-b', name: 'Benoni Defense', side: 'b', key: 'd4 Nf6 c4 c5 d5',
     members: [
       { id: 'benoni', en: 'Modern Benoni', pt: 'Benoni Moderna' },
+      { id: 'benko-gambit', en: 'Benko Gambit (3...b5)', pt: 'Gambito Benko (3...b5)' },
       { id: 'czech-benoni', en: 'Czech Benoni', pt: 'Benoni Tcheca' },
     ],
   },
@@ -159,6 +189,7 @@ const FAMILIES: FamilySpec[] = [
 const PT_FAMILY_OVERRIDES: Record<string, string> = {
   'Center Game & Gambits': 'Partida do Centro e Gambitos',
   'Against the Sicilian': 'Contra a Siciliana',
+  'Against the Scandinavian': 'Contra a Escandinava',
   'Against 1.d4 Sidelines': 'Contra 1.d4 (Linhas Secundárias)',
   'Caro-Kann Defense': 'Defesa Caro-Kann',
   'Four Knights Game': 'Partida dos Quatro Cavalos',
