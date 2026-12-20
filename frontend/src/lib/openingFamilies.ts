@@ -1,6 +1,6 @@
 import { lang } from './i18n';
 import { openingName } from './openingNames';
-import type { Repertoire } from './repertoire';
+import { baseRepId, isTheoryId, theoryRepId, type Repertoire } from './repertoire';
 
 interface FamilySpec {
   id: string;
@@ -172,6 +172,7 @@ function familyTitle(name: string): string {
 export interface OpeningVariant {
   label: string;
   rep: Repertoire;
+  theory?: Repertoire;
 }
 
 export interface OpeningGroup {
@@ -193,8 +194,10 @@ export function groupRepertoires(reps: Repertoire[]): OpeningGroup[] {
     for (const m of fam.members) {
       const rep = byId.get(m.id);
       if (!rep) continue;
+      const theory = byId.get(theoryRepId(m.id));
       claimed.add(rep.id);
-      variants.push({ label: lang === 'pt' ? m.pt : m.en, rep });
+      if (theory) claimed.add(theory.id);
+      variants.push({ label: lang === 'pt' ? m.pt : m.en, rep, theory });
     }
     if (!variants.length) continue;
     groups.push({
@@ -208,14 +211,17 @@ export function groupRepertoires(reps: Repertoire[]): OpeningGroup[] {
   }
 
   for (const rep of reps) {
-    if (claimed.has(rep.id)) continue;
+    if (claimed.has(rep.id) || isTheoryId(rep.id)) continue;
+    const theory = byId.get(theoryRepId(rep.id));
+    claimed.add(rep.id);
+    if (theory) claimed.add(theory.id);
     groups.push({
       id: rep.id,
       name: rep.name,
       side: rep.side,
       tint: rep.tint,
       key: rep.key,
-      variants: [{ label: rep.name, rep }],
+      variants: [{ label: rep.name, rep, theory }],
     });
   }
 
@@ -224,5 +230,6 @@ export function groupRepertoires(reps: Repertoire[]): OpeningGroup[] {
 }
 
 export function findGroupFor(groups: OpeningGroup[], repId: string): OpeningGroup | undefined {
-  return groups.find((g) => g.variants.some((v) => v.rep.id === repId));
+  const base = baseRepId(repId);
+  return groups.find((g) => g.variants.some((v) => v.rep.id === base));
 }

@@ -14,7 +14,7 @@
  */
 import { Chess } from 'chess.js';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
-import { OPENINGS } from '../src/content/openings';
+import { OPENINGS } from '../src/content/openings.ts';
 
 type Counts = Record<string, number[]>;
 const source: { id: string; name: string; side: 'w' | 'b'; lines: string[] }[] = JSON.parse(readFileSync('scripts/data/repertoire-source.json', 'utf8'));
@@ -22,7 +22,13 @@ const statsFile = 'scripts/data/repertoire-stats.json';
 const stats: { games: number; month: string | null; bands: number[]; positions: Record<string, Counts> } = existsSync(statsFile)
   ? JSON.parse(readFileSync(statsFile, 'utf8'))
   : { games: 0, month: null, bands: [0, 1200, 1600, 2000], positions: {} };
-const eco = new Map<string, string>(Object.entries(JSON.parse(readFileSync('public/openings/eco.json', 'utf8')) as Record<string, [string, string]>)
+const ecoPath = existsSync('../backend/seeddata/openings/eco.json')
+  ? '../backend/seeddata/openings/eco.json'
+  : 'public/openings/eco.json';
+const outPath = existsSync('../backend/seeddata/openings')
+  ? '../backend/seeddata/openings/repertoires.json'
+  : 'public/openings/repertoires.json';
+const eco = new Map<string, string>(Object.entries(JSON.parse(readFileSync(ecoPath, 'utf8')) as Record<string, [string, string]>)
   .map(([fen, v]) => [epd(fen), v[1]]));
 
 for (const o of OPENINGS) if (!source.some((r) => r.id === o.id)) source.push({ id: o.id, name: o.name, side: o.side, lines: o.lines.map((l) => l.moves) });
@@ -105,6 +111,6 @@ for (const r of source) {
 out.sort((a, b) => (a.side === b.side ? a.name.localeCompare(b.name) : a.side === 'w' ? -1 : 1));
 const ids = new Set<string>();
 for (const r of out) for (const l of r.lines) { if (ids.has(l.id)) throw new Error('duplicate id ' + l.id); ids.add(l.id); }
-writeFileSync('public/openings/repertoires.json', JSON.stringify({ builtAt: new Date().toISOString(), stats: { games: stats.games, month: stats.month }, bands: stats.bands, repertoires: out }));
+writeFileSync(outPath, JSON.stringify({ builtAt: new Date().toISOString(), stats: { games: stats.games, month: stats.month }, bands: stats.bands, repertoires: out }));
 console.log(`${out.length} repertoires, ${ids.size} lines, stats from ${stats.games.toLocaleString()} games`);
 for (const r of out) console.log(r.side, r.name.padEnd(26), String(r.lines.length).padStart(4), 'lines,', r.lines.filter((l) => l.essential).length, 'essential');

@@ -22,6 +22,13 @@ export interface Repertoire {
   custom?: boolean;
 }
 export type Tier = 'essentials' | 'full';
+export type Track = 'practical' | 'theory';
+
+export const THEORY_SUFFIX = '--theory';
+export const isTheoryId = (id: string) => id.endsWith(THEORY_SUFFIX);
+export const baseRepId = (id: string) => (isTheoryId(id) ? id.slice(0, -THEORY_SUFFIX.length) : id);
+export const theoryRepId = (id: string) => (isTheoryId(id) ? id : `${id}${THEORY_SUFFIX}`);
+export const trackOf = (id: string): Track => (isTheoryId(id) ? 'theory' : 'practical');
 
 type RepData = { reps: Repertoire[]; bands: number[]; games: number };
 let cache: RepData | null = null;

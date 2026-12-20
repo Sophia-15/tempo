@@ -187,6 +187,10 @@ func seedRepertoires(ctx context.Context, db *sqlite.DB, path, now string, rep *
 			}
 			rep.Repertoires++
 
+			keepIDs := make([]any, 0, len(r.Lines)+1)
+			keepIDs = append(keepIDs, r.ID)
+			placeholders := make([]string, 0, len(r.Lines))
+
 			for idx, l := range r.Lines {
 				ess := 0
 				if l.Essential {
@@ -195,7 +199,26 @@ func seedRepertoires(ctx context.Context, db *sqlite.DB, path, now string, rep *
 				if _, err := lineStmt.ExecContext(ctx, l.ID, r.ID, l.Name, l.Moves, l.Weight, ess, idx); err != nil {
 					return err
 				}
+				keepIDs = append(keepIDs, l.ID)
+				placeholders = append(placeholders, "?")
 				rep.RepertoireLines++
+			}
+
+			// Prune stale official lines that are no longer in repertoires.json.
+			if len(placeholders) > 0 {
+				delQuery := `DELETE FROM repertoire_lines WHERE repertoire_id = ? AND id NOT IN (` + strings.Join(placeholders, ",") + `)`
+				if _, err := tx.ExecContext(ctx, delQuery, keepIDs...); err != nil {
+					return err
+				}
+			} else {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM repertoire_lines WHERE repertoire_id = ?`, r.ID); err != nil {
+					return err
+				}
+			}
+
+			// Replace opponent reply frequency rows cleanly for this repertoire.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM repertoire_replies WHERE repertoire_id = ?`, r.ID); err != nil {
+				return err
 			}
 
 			for posKey, rows := range r.Replies {

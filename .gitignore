@@ -17,11 +17,12 @@ tempo-assets/Chess site design.html
 *.mov
 *.webm
 
-# Local env and secrets
+# Local env, private docs and secrets
 .env
 .env.*
 !.env.example
 .claude/settings.local.json
+local-docs/
 
 # Go backend artifacts & local SQLite databases
 backend/bin/

@@ -335,6 +335,12 @@ export const strings: Strings = {
     loading: 'Carregando os repertórios…',
     add: 'Adicionar abertura', addTitle: 'Adicionar uma abertura', addName: 'Nome', addSide: 'Você joga com', addMoves: 'Lances (SAN, desde o lance 1)', addSave: 'Salvar abertura', addError: 'Esses lances não são legais a partir da posição inicial.',
     tier: 'Nível',
+    track: 'Estilo do curso',
+    tracks: { practical: 'Prático', theory: 'Teórico' },
+    trackHint: {
+      practical: 'O que você enfrenta de verdade online — respostas comuns e armadilhas.',
+      theory: 'Linhas principais críticas e profundas de teoria e mestres.',
+    },
     customLine: (i) => `Linha ${i}`, mainLine: 'Linha principal',
     playAs: (side) => `Jogue com as ${side.toLowerCase()}`,
     tiers: { essentials: 'Essencial', full: 'Completo' },

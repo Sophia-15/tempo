@@ -217,4 +217,44 @@ func TestSeedAndCatalogEndpoints(t *testing.T) {
 	if expResp.White != 70 || len(expResp.Moves) != 2 {
 		t.Fatalf("unexpected explorer response: %+v", expResp)
 	}
+
+	// 8. Re-seeding with updated lines prunes stale official lines and replies cleanly.
+	_ = os.WriteFile(filepath.Join(pubDir, "openings", "repertoires.json"), []byte(`{
+		"bands": [0, 1200, 1600, 2000],
+		"stats": {"games": 2000, "month": "2026-11"},
+		"repertoires": [{
+			"id": "sicilian",
+			"name": "Sicilian Defense",
+			"side": "b",
+			"tint": "var(--violet-tint)",
+			"key": "e4 c5",
+			"lines": [
+				{"id": "sic-1", "name": "Open Sicilian", "moves": "e4 c5 Nf3 d6", "weight": 0.5, "essential": true},
+				{"id": "sic-3", "name": "Closed Sicilian", "moves": "e4 c5 Nc3 Nc6", "weight": 0.5, "essential": true}
+			],
+			"replies": {
+				"rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -": [
+					["Nc3", 10, 20, 30, 40]
+				]
+			}
+		}]
+	}`), 0o644)
+
+	if _, err := catalog.SeedFromPublic(ctx, db, pubDir); err != nil {
+		t.Fatalf("SeedFromPublic #3 (prune): %v", err)
+	}
+	listRec2 := httptest.NewRecorder()
+	router.ServeHTTP(listRec2, httptest.NewRequest(http.MethodGet, "/api/v1/openings", nil))
+	var listResp2 opening.ListResponse
+	_ = json.Unmarshal(listRec2.Body.Bytes(), &listResp2)
+	if len(listResp2.Repertoires) != 1 || len(listResp2.Repertoires[0].Lines) != 2 {
+		t.Fatalf("expected 2 lines after prune, got %+v", listResp2)
+	}
+	gotIDs := map[string]bool{}
+	for _, l := range listResp2.Repertoires[0].Lines {
+		gotIDs[l.ID] = true
+	}
+	if !gotIDs["sic-1"] || !gotIDs["sic-3"] || gotIDs["sic-2"] {
+		t.Fatalf("expected sic-1 and sic-3 only (sic-2 pruned), got %+v", gotIDs)
+	}
 }

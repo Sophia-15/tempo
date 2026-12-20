@@ -16,7 +16,8 @@ import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { lineStatus, schedule, STATUS_COLOR, type Grade } from '../lib/fsrs';
 import {
-  fromCustom, loadRepertoires, moveOrder, moveStory, progressOf, tierLines, verboseMove, type RepLine, type Repertoire, type Tier,
+  baseRepId, fromCustom, isTheoryId, loadRepertoires, moveOrder, moveStory, progressOf, theoryRepId, tierLines, trackOf, verboseMove,
+  type RepLine, type Repertoire, type Tier, type Track,
 } from '../lib/repertoire';
 import { findGroupFor, groupRepertoires, type OpeningGroup } from '../lib/openingFamilies';
 import { engine, evaluate, whiteCp } from '../lib/engine';
@@ -118,12 +119,23 @@ export default function Openings() {
   const open = reps.find((r) => r.id === params.get('o'));
   if (open) {
     const group = findGroupFor(groups, open.id);
+    const companionId = isTheoryId(open.id) ? baseRepId(open.id) : theoryRepId(open.id);
+    const companion = reps.find((r) => r.id === companionId);
     return (
       <Detail
         key={open.id}
         rep={open}
+        companion={companion}
         group={group}
-        onPickVariant={(id) => setParams({ o: id })}
+        onPickVariant={(id) => {
+          // Preserve Theoretical vs Practical track when switching variations inside a family.
+          const targetId = isTheoryId(open.id) && reps.some((r) => r.id === theoryRepId(id)) ? theoryRepId(id) : id;
+          setParams({ o: targetId });
+        }}
+        onPickTrack={(track) => {
+          const targetId = track === 'theory' ? theoryRepId(open.id) : baseRepId(open.id);
+          if (reps.some((r) => r.id === targetId)) setParams({ o: targetId });
+        }}
       />
     );
   }
@@ -135,8 +147,8 @@ export default function Openings() {
     return g.name.toLowerCase().includes(q) || g.variants.some((v) => v.label.toLowerCase().includes(q) || v.rep.name.toLowerCase().includes(q));
   };
   const shown = groups.filter(matchGroup);
-  // Openings you have started come first
-  const started = (g: OpeningGroup) => g.variants.some((v) => v.rep.lines.some((l) => srs[l.id]));
+  // Openings you have started (Practical or Theoretical) come first
+  const started = (g: OpeningGroup) => g.variants.some((v) => v.rep.lines.some((l) => srs[l.id]) || v.theory?.lines.some((l) => srs[l.id]));
   shown.sort((a, b) => Number(started(b)) - Number(started(a)));
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
   const current = Math.min(page, pages - 1);
@@ -148,8 +160,11 @@ export default function Openings() {
       const hit = g.variants.find((v) => v.label.toLowerCase().includes(q) || v.rep.name.toLowerCase().includes(q));
       if (hit) return hit.rep.id;
     }
-    const startedVar = g.variants.find((v) => v.rep.lines.some((l) => srs[l.id]));
-    return (startedVar ?? g.variants[0]).rep.id;
+    const startedPractical = g.variants.find((v) => v.rep.lines.some((l) => srs[l.id]));
+    if (startedPractical) return startedPractical.rep.id;
+    const startedTheory = g.variants.find((v) => v.theory?.lines.some((l) => srs[l.id]));
+    if (startedTheory?.theory) return startedTheory.theory.id;
+    return g.variants[0].rep.id;
   };
 
   return (
@@ -189,6 +204,12 @@ function GroupCard({ group, onOpen }: { group: OpeningGroup; onOpen: () => void 
     const p = progressOf(v.rep, tier, srs);
     seen += p.seen;
     total += p.total;
+    if (v.theory && v.theory.lines.some((l) => srs[l.id])) {
+      const thTier = ((localStorage.getItem(`tempo.tier.${v.theory.id}`) as Tier) || 'essentials');
+      const tp = progressOf(v.theory, thTier, srs);
+      seen += tp.seen;
+      total += tp.total;
+    }
   }
   const moves = group.key.trim() ? numbered(group.key.trim().split(/\s+/)) : undefined;
   const multi = group.variants.length > 1;
@@ -249,7 +270,13 @@ function AddOpening({ onClose }: { onClose: () => void }) {
 
 // ---------- Detail ----------
 
-function Detail({ rep, group, onPickVariant }: { rep: Repertoire; group?: OpeningGroup; onPickVariant: (id: string) => void }) {
+function Detail({ rep, companion, group, onPickVariant, onPickTrack }: {
+  rep: Repertoire;
+  companion?: Repertoire;
+  group?: OpeningGroup;
+  onPickVariant: (id: string) => void;
+  onPickTrack: (track: Track) => void;
+}) {
   const srs = useStore((s) => s.srs);
   const [tier, setTier] = useTier(rep.id);
   const [view, setView] = useState<View>({ kind: 'detail' });
@@ -267,6 +294,8 @@ function Detail({ rep, group, onPickVariant }: { rep: Repertoire; group?: Openin
   const orientation = rep.side === 'w' ? 'white' : 'black';
   const multi = !!group && group.variants.length > 1;
   const heading = multi ? group.name : rep.name;
+  const track = trackOf(rep.id);
+  const baseId = baseRepId(rep.id);
 
   const back = () => setView({ kind: 'detail' });
   if (view.kind === 'train') return <Trainer rep={rep} queue={view.queue} onStop={back} />;
@@ -282,10 +311,24 @@ function Detail({ rep, group, onPickVariant }: { rep: Repertoire; group?: Openin
       <div className="opening-panel">
         <div className="opening-setup card">
           {multi && (
-            <Select label={t.openings.variation} value={rep.id} onChange={onPickVariant}
+            <Select label={t.openings.variation} value={baseId} onChange={onPickVariant}
               options={group.variants.map(({ rep: variant, label }) => ({
                 value: variant.id, label,
               }))} />
+          )}
+          {!rep.custom && companion && (
+            <div className="flex flex-col gap-1.5">
+              <div role="group" aria-label={t.openings.track} className="opening-tiers grid grid-cols-2 rounded-xl p-1">
+                {(['practical', 'theory'] as Track[]).map((k) => (
+                  <Pill key={k} on={track === k} onClick={() => {
+                    if (track !== k) { setSel(null); onPickTrack(k); }
+                  }}>
+                    {t.openings.tracks[k]}
+                  </Pill>
+                ))}
+              </div>
+              <p className="text-[14px] text-ink-2 leading-snug">{t.openings.trackHint[track]}</p>
+            </div>
           )}
           {!rep.custom && (
             <div role="group" aria-label={t.openings.tier} className="opening-tiers grid grid-cols-2 rounded-xl p-1">
@@ -301,7 +344,7 @@ function Detail({ rep, group, onPickVariant }: { rep: Repertoire; group?: Openin
           {!rep.custom && <p className="text-[15px] text-ink-2 leading-snug">{t.openings.tierHint[tier]}</p>}
           <div className="grid grid-flow-col auto-cols-fr items-center gap-3 pb-[5px]">
             {!rep.custom && (
-              <Link className="btn2 !px-2" title={t.openings.modes.puzzlesSub} to={`/puzzles/opening?rep=${rep.id}`}>
+              <Link className="btn2 !px-2" title={t.openings.modes.puzzlesSub} to={`/puzzles/opening?rep=${baseId}`}>
                 <PuzzleIcon size={22} aria-hidden className="text-[var(--sun-text)]" />
                 {t.openings.modes.puzzles}
               </Link>
@@ -472,7 +515,7 @@ function Trainer({ rep, queue, onStop }: { rep: Repertoire; queue: RepLine[]; on
           <div className="min-w-0">
             <div className="label text-muted flex items-center gap-2 mb-1">
               <span className="size-3 shrink-0 rounded-full" style={{ background: STATUS_COLOR[lineStatus(srsAll[line.id])] }} />
-              {t.openings.modes.learn} · {t.openings.lineOf(idx + 1, queue.length)}
+              {t.openings.modes.learn}{!rep.custom ? ` · ${t.openings.tracks[trackOf(rep.id)]}` : ''} · {t.openings.lineOf(idx + 1, queue.length)}
             </div>
             <h2 className="h2 !text-[24px]">{line.name}</h2>
           </div>

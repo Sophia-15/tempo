@@ -328,6 +328,12 @@ export const strings = {
     loading: 'Loading the repertoires…',
     add: 'Add opening', addTitle: 'Add an opening', addName: 'Name', addSide: 'You play', addMoves: 'Moves (SAN, from move 1)', addSave: 'Save opening', addError: 'Those moves are not legal from the start position.',
     tier: 'Tier',
+    track: 'Course style',
+    tracks: { practical: 'Practical', theory: 'Theoretical' } as Record<string, string>,
+    trackHint: {
+      practical: 'What players actually face online — common replies and traps.',
+      theory: 'Deep critical main lines built from engine and master play.',
+    } as Record<string, string>,
     customLine: (i: number) => `Line ${i}`, mainLine: 'Main line',
     playAs: (side: string) => `Play as ${side}`,
     tiers: { essentials: 'Essentials', full: 'Full' } as Record<string, string>,
