@@ -44,11 +44,11 @@ function GamePicker() {
   const [filters, setFilters] = useState<string[]>([]);
   const [limit, setLimit] = useState(50);
   const pt = lang === 'pt';
-  const source = (g: Game) => !g.imported ? 'Tempo' : g.imported.source === 'chesscom' ? 'Chess.com' : 'PGN';
+  const source = (g: Game) => !g.imported ? 'Tempo' : g.imported.source === 'chesscom' ? 'Chess.com' : g.imported.source === 'lichess' ? 'Lichess' : 'PGN';
   const labels = pt ? ['Todas as fontes', 'Todos os ritmos', 'Todos os resultados', 'Ambas as cores']
     : ['All sources', 'All formats', 'All results', 'Both colors'];
   const outcomes = pt ? ['Vitória', 'Derrota', 'Empate', 'Em andamento'] : ['Win', 'Loss', 'Draw', 'Unfinished'];
-  const options = [['Tempo', 'Chess.com', 'PGN'], [...new Set(games.map(g => g.imported?.timeClass ?? g.timeControl ?? '—'))],
+  const options = [['Tempo', 'Chess.com', 'Lichess', 'PGN'], [...new Set(games.map(g => g.imported?.timeClass ?? g.timeControl ?? '—'))],
     outcomes, [t.common.white, t.common.black]];
   const filtered = games.filter(g => {
     const r = resultWord(g);
@@ -282,7 +282,7 @@ function GameReview({ gameId }: { gameId: string }) {
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
-      <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
+      <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' || game.imported.source === 'lichess' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
         right={
           <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
             style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
@@ -298,7 +298,9 @@ function GameReview({ gameId }: { gameId: string }) {
       <BackLink to="/review" label={t.nav.review} />
       <h1 className="h2 flex-1">{moves && accuracy ? t.review.summary : t.nav.review}</h1>
       {game.imported?.externalUrl && <a href={game.imported.externalUrl} target="_blank" rel="noopener noreferrer"
-        className="text-sm text-muted font-bold hover:underline">Chess.com ↗</a>}
+        className="text-sm text-muted font-bold hover:underline">
+        {game.imported.source === 'lichess' || game.imported.externalUrl.startsWith('https://lichess.org/') ? 'Lichess' : 'Chess.com'} ↗
+      </a>}
     </header>
   );
 

@@ -180,6 +180,8 @@ func (s *Store) ImportBatch(ctx context.Context, userID string, games []Game) (a
 			if g.Imported != nil {
 				if g.Imported.Source == "chesscom" {
 					source = "chesscom"
+				} else if g.Imported.Source == "lichess" {
+					source = "lichess"
 				}
 				if g.Imported.Rated != nil && *g.Imported.Rated {
 					rated = 1

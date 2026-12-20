@@ -88,6 +88,7 @@ type LocalImportPayload struct {
 	Awards         map[string]string         `json:"awards,omitempty"`
 	CustomOpenings []LocalCustomOpening      `json:"customOpenings,omitempty"`
 	ChessCom       *LocalChessComConnection  `json:"chesscom,omitempty"`
+	Lichess        *LocalChessComConnection  `json:"lichess,omitempty"`
 }
 
 type LocalPlayer struct {

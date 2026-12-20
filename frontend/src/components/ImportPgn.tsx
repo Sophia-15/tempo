@@ -6,7 +6,10 @@ import { PrimaryButton, SecondaryButton } from './ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { pgnLink } from '../lib/chesscom';
+import { lichessPgnLink } from '../lib/lichess';
 import { guessSide, parsePgn, rememberName, rememberedName, splitPgn, toGame, type ParsedPgn } from '../lib/importPgn';
+
+const anyPgnLink = (pgn: string) => pgnLink(pgn) ?? lichessPgnLink(pgn);
 
 /** Paste or upload one or more PGN games, pick your side, and save them for review. */
 export default function ImportPgn({ onClose }: { onClose: () => void }) {
@@ -51,13 +54,13 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
     const existing = new Map<string, string>();
     for (const game of useStore.getState().games) {
       if (!game.imported) continue;
-      const link = game.imported.externalUrl ?? pgnLink(game.pgn);
+      const link = game.imported.externalUrl ?? anyPgnLink(game.pgn);
       if (link) existing.set(link, game.id);
     }
     const games = [];
     let singleId: string | undefined;
     for (const p of parsed.ok) {
-      const link = pgnLink(p.pgn);
+      const link = anyPgnLink(p.pgn);
       if (link && existing.has(link)) {
         singleId = existing.get(link);
         continue;

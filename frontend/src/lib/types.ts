@@ -38,7 +38,7 @@ export interface Game {
   /** Set for games brought in from a PGN: never rated, never counted for streaks or win awards. */
   imported?: {
     white: string; black: string; whiteElo?: number; blackElo?: number; site?: string;
-    source?: 'chesscom' | 'pgn'; externalId?: string; externalUrl?: string;
+    source?: 'chesscom' | 'lichess' | 'pgn'; externalId?: string; externalUrl?: string;
     timeClass?: string; rated?: boolean;
   };
   review?: {

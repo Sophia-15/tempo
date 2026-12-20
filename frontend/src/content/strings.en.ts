@@ -470,7 +470,7 @@ export const strings = {
   settings: {
     title: 'Settings',
     profile: 'Profile',
-    chessUser: 'Chess.com username', chessSetup: 'Set username in Settings', chessEdit: 'Change in Settings',
+    chessUser: 'Chess.com username', lichessUser: 'Lichess username', chessSetup: 'Set username in Settings', chessEdit: 'Change in Settings',
     chessHint: 'Used to import public games for review. No password needed.',
     chessSave: 'Save', chessSaved: 'Username saved.', chessForget: 'Forget username',
     chessRemoved: 'Username removed. Imported games are still available.',

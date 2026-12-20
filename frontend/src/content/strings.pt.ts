@@ -471,7 +471,7 @@ export const strings: Strings = {
   settings: {
     title: 'Configurações',
     profile: 'Perfil',
-    chessUser: 'Usuário do Chess.com', chessSetup: 'Definir usuário nas configurações', chessEdit: 'Alterar nas configurações',
+    chessUser: 'Usuário do Chess.com', lichessUser: 'Usuário do Lichess', chessSetup: 'Definir usuário nas configurações', chessEdit: 'Alterar nas configurações',
     chessHint: 'Usado para importar partidas públicas para análise. Não precisa de senha.',
     chessSave: 'Salvar', chessSaved: 'Usuário salvo.', chessForget: 'Esquecer usuário',
     chessRemoved: 'Usuário removido. As partidas importadas continuam disponíveis.',

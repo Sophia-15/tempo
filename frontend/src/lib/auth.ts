@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { apiFetch, clearCsrfToken, setCsrfToken } from './api';
 import { allAttempts, allGames, kvGet } from './storage';
 import { connectionKey, type Connection } from './chesscom';
+import { lichessConnectionKey } from './lichess';
 import { usePrefs, type Prefs } from './prefs';
 import { useStore } from './store';
 import type { Player } from './types';
@@ -258,7 +259,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     if (get().importingLocal || get().status !== 'authenticated') return null;
     set({ importingLocal: true, importError: null });
     try {
-      const [player, games, attempts, activity, lessons, srs, awards, customOpenings, chesscom] = await Promise.all([
+      const [player, games, attempts, activity, lessons, srs, awards, customOpenings, chesscom, lichess] = await Promise.all([
         kvGet<Player>('player'),
         allGames(),
         allAttempts(),
@@ -268,6 +269,7 @@ export const useAuth = create<AuthState>((set, get) => ({
         kvGet<Record<string, string>>('awards'),
         kvGet<OpeningDef[]>('customOpenings'),
         kvGet<Connection | null>(connectionKey),
+        kvGet<Connection | null>(lichessConnectionKey),
       ]);
       const p = usePrefs.getState();
       const summary = await apiFetch<ImportSummary>('/me/import-local', {
@@ -296,6 +298,7 @@ export const useAuth = create<AuthState>((set, get) => ({
           awards,
           customOpenings,
           chesscom: chesscom ?? undefined,
+          lichess: lichess ?? undefined,
         },
       });
       const curUser = get().user;

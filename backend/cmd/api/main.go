@@ -17,6 +17,7 @@ import (
 	"github.com/sophia/tempo-chess/backend/internal/config"
 	"github.com/sophia/tempo-chess/backend/internal/game"
 	"github.com/sophia/tempo-chess/backend/internal/lesson"
+	"github.com/sophia/tempo-chess/backend/internal/lichess"
 	"github.com/sophia/tempo-chess/backend/internal/opening"
 	"github.com/sophia/tempo-chess/backend/internal/platform/httpserver"
 	"github.com/sophia/tempo-chess/backend/internal/platform/security"
@@ -102,6 +103,9 @@ func run(logger *slog.Logger) error {
 	chessComSvc := chesscom.NewService(db, chesscom.NewClient())
 	chessComHandler := chesscom.NewHandler(cfg, chessComSvc, audit, logger)
 
+	lichessSvc := lichess.NewService(db, lichess.NewClient())
+	lichessHandler := lichess.NewHandler(cfg, lichessSvc, audit, logger)
+
 	router := httpserver.NewRouter(httpserver.Dependencies{
 		Config: cfg,
 		DB:     db,
@@ -126,6 +130,7 @@ func run(logger *slog.Logger) error {
 		openingHandler.Mount(api)
 		lessonHandler.Mount(api)
 		chessComHandler.Mount(api)
+		lichessHandler.Mount(api)
 	})
 
 	srv := httpserver.NewHTTPServer(cfg.Addr, router)

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { Card, CharacterAvatar, PrimaryButton } from '../components/ui';
 import AccountPanel from '../components/AccountPanel';
-import { loadChessComConnection, saveChessComConnection } from '../lib/chesscom';
+import { loadChessComConnection, saveChessComConnection, type Connection } from '../lib/chesscom';
+import { loadLichessConnection, saveLichessConnection } from '../lib/lichess';
 import { CHARACTERS } from '../content/characters';
 import Flag from '../components/Flag';
 import PieceArt, { type PieceReaction } from '../components/PieceArt';
@@ -20,7 +21,12 @@ import { sound } from '../lib/sound';
 
 const profileInput = 'w-full min-w-0 min-h-12 px-4 rounded-xl bg-card font-bold border-2 border-line focus:border-ink focus-visible:!outline-offset-[-3px]';
 
-function ChessUsername() {
+function ExternalUsername({ id, label, load, persist }: {
+  id: 'chesscom' | 'lichess';
+  label: string;
+  load: () => Promise<Connection | null>;
+  persist: (username: string) => Promise<Connection | null>;
+}) {
   const storeMode = useStore((s) => s.mode);
   const [saved, setSaved] = useState('');
   const [draft, setDraft] = useState('');
@@ -30,23 +36,23 @@ function ChessUsername() {
   useEffect(() => {
     let active = true;
     setBusy(true);
-    loadChessComConnection().then(connection => {
+    load().then(connection => {
       if (!active) return;
       setSaved(connection?.username ?? '');
       setDraft(connection?.username ?? '');
     }).catch(() => setMessage(s.chessError)).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [s, storeMode]);
+  }, [load, s, storeMode]);
 
   async function save(username: string) {
     if (busy || username.toLowerCase() === saved.toLowerCase()) return;
-    if (username && !/^[a-z0-9_-]+$/i.test(username)) {
+    if (username && !/^[a-z0-9_-]{2,50}$/i.test(username)) {
       setMessage(s.chessInvalid);
       return;
     }
     setBusy(true);
     try {
-      await saveChessComConnection(username);
+      await persist(username);
       setDraft(username);
       setSaved(username);
       setMessage(username ? s.chessSaved : s.chessRemoved);
@@ -56,10 +62,10 @@ function ChessUsername() {
 
   return (
     <form className="flex flex-col gap-2 min-w-0" onSubmit={e => { e.preventDefault(); if (draft.trim()) void save(draft.trim()); }}>
-      <label htmlFor="chesscom" className="label text-muted">{s.chessUser}</label>
+      <label htmlFor={id} className="label text-muted">{label}</label>
       <div className="flex items-start gap-2 max-w-[420px]">
-        <input id="chesscom" className={profileInput + ' flex-1 scroll-mt-24'} value={draft} readOnly={busy}
-          autoFocus={window.location.hash === '#chesscom'} autoCapitalize="none" autoComplete="off" spellCheck={false}
+        <input id={id} className={profileInput + ' flex-1 scroll-mt-24'} value={draft} readOnly={busy}
+          autoFocus={window.location.hash === `#${id}`} autoCapitalize="none" autoComplete="off" spellCheck={false}
           onChange={e => { setDraft(e.target.value); setMessage(''); }} />
         <PrimaryButton small color="ink" type="submit" className="!px-4 !min-h-[43px] !mb-0 shrink-0"
           disabled={busy || !draft.trim() || draft.trim().toLowerCase() === saved.toLowerCase()}>{s.chessSave}</PrimaryButton>
@@ -106,7 +112,8 @@ export default function Settings() {
               }}
               className={profileInput} />
           </label>
-          <ChessUsername />
+          <ExternalUsername id="chesscom" label={t.settings.chessUser} load={loadChessComConnection} persist={saveChessComConnection} />
+          <ExternalUsername id="lichess" label={t.settings.lichessUser} load={loadLichessConnection} persist={saveLichessConnection} />
           <ToggleRow label={t.settings.sound} sub={t.progress.sound} on={player.settings.sound}
             onChange={(v) => {
               updatePlayer((p) => ({ ...p, settings: { ...p.settings, sound: v } }));

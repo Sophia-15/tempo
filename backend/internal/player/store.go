@@ -331,6 +331,8 @@ func (s *Store) ImportLocal(ctx context.Context, userID string, payload LocalImp
 				rated = 0
 				if g.Imported.Source == "chesscom" {
 					source = "chesscom"
+				} else if g.Imported.Source == "lichess" {
+					source = "lichess"
 				} else {
 					source = "pgn"
 				}
@@ -550,19 +552,28 @@ func (s *Store) ImportLocal(ctx context.Context, userID string, payload LocalImp
 			}
 		}
 
-		// 10. Chess.com connection (optional).
-		if payload.ChessCom != nil && chessComRe.MatchString(payload.ChessCom.Username) {
+		// 10. Chess.com & Lichess connections (optional).
+		for _, item := range []struct {
+			platform string
+			conn     *LocalChessComConnection
+		}{
+			{"chesscom", payload.ChessCom},
+			{"lichess", payload.Lichess},
+		} {
+			if item.conn == nil || !chessComRe.MatchString(item.conn.Username) {
+				continue
+			}
 			cid, err := uuid.NewV7()
 			if err == nil {
 				var syncedAt any
-				if payload.ChessCom.SyncedAt > 0 {
-					syncedAt = time.UnixMilli(payload.ChessCom.SyncedAt).UTC().Format(time.RFC3339)
+				if item.conn.SyncedAt > 0 {
+					syncedAt = time.UnixMilli(item.conn.SyncedAt).UTC().Format(time.RFC3339)
 				}
 				_, _ = tx.ExecContext(ctx,
 					`INSERT OR IGNORE INTO external_connections (id, user_id, platform, username, synced_at, latest_game_ts, floor_game_ts, updated_at)
-					 VALUES (?, ?, 'chesscom', ?, ?, ?, ?, ?)`,
-					cid.String(), userID, payload.ChessCom.Username, syncedAt,
-					max(int64(0), payload.ChessCom.Latest), max(int64(0), payload.ChessCom.Floor), now,
+					 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+					cid.String(), userID, item.platform, item.conn.Username, syncedAt,
+					max(int64(0), item.conn.Latest), max(int64(0), item.conn.Floor), now,
 				)
 			}
 		}

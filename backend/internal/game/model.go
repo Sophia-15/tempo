@@ -86,7 +86,7 @@ type Game struct {
 
 // ListFilters filters GET /api/v1/games.
 type ListFilters struct {
-	Source    string // tempo | chesscom | pgn
+	Source    string // tempo | chesscom | lichess | pgn
 	TimeClass string
 	Color     string // w | b
 	Outcome   string // win | loss | draw | unfinished
