@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Clock2, Equal, Shuffle, TrendingDown, TrendingUp } from 'lucide-react';
-import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
+import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton, Pill, Tico, CoachBubble } from '../components/ui';
@@ -91,6 +91,7 @@ export default function Play() {
   const [side, setSide] = useState<SideId>('w');
   const char = characterById(charId);
 
+  const { drawing, pencil, stopDrawing } = useBoardDrawing();
   const [phase, setPhase] = useState<'setup' | 'game'>('setup');
   const [startFen, setStartFen] = useState(START_FEN);
   const [sans, setSans] = useState<string[]>([]);
@@ -187,6 +188,7 @@ export default function Play() {
     loadEco().catch(() => {});
     setConfirmResign(false);
     saidLosing.current = false;
+    stopDrawing();
     setPhase('game');
     botSays(char, 'start');
     updateEval(f, token.current, pc);
@@ -451,9 +453,9 @@ export default function Play() {
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={t.levels[char.level] ?? char.level} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={0} orientation={previewOrientation} />}
-              <Board key={previewOrientation} fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
+              <Board drawing={drawing} key={previewOrientation} fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
             </div>
-            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
+            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} right={pencil} />
           </>
         }
         panel={
@@ -529,12 +531,12 @@ export default function Play() {
               right={<GameStats clock={topClock} active={turn !== playerColor && !end} />} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
-              <Board key={orientation} fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
+              <Board drawing={drawing} key={orientation} fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
                 movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
             <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value}
-              right={<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} />} />
+              right={<>{pencil}<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} /></>} />
           </>
         }
         panel={
@@ -547,7 +549,7 @@ export default function Play() {
                   <span className="truncate" title={openingName(opening.name)}>{openingName(opening.name)}</span>
                 </Chip>
               )}
-              <SecondaryButton className="play-new ml-auto shrink-0 !min-h-[44px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
+              <SecondaryButton className="play-new ml-auto shrink-0 !min-h-[44px]" onClick={() => { token.current++; stopDrawing(); setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
             </div>
             {end && (
               isStalemate ? (

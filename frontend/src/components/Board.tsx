@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import { Chess, type Square, type Move, type PieceSymbol } from 'chess.js';
 import type { Arrow, MoveRating } from '../lib/types';
 import RatingBadge, { type BadgeKind } from './RatingBadge';
@@ -17,7 +18,7 @@ export interface BoardProps {
   selected?: string | null;
   dots?: string[];
   arrows?: Arrow[];
-  /** Review drawings. The pencil also accepts primary clicks and touch. */
+  /** Supply a mode when the pencil is in an external toolbar. */
   drawing?: 'right-click' | 'pencil';
   badge?: { square: string; kind: MoveRating } | null;
   /** Rating of the last move: tints its two squares in the rating colour and pops the badge onto the piece. */
@@ -170,6 +171,21 @@ const sameProps = (a: BoardProps, b: BoardProps) => {
 
 const BoardView = memo(BoardImpl, sameProps);
 
+/** Boards with their own controls can place the same pencil in their toolbar. */
+export function useBoardDrawing(onToggle?: () => void) {
+  const [active, setActive] = useState(false);
+  const drawing = active ? 'pencil' : 'right-click';
+  const pencil = (
+    <button type="button" aria-pressed={active} aria-label={t.review.draw}
+      title={active ? t.review.stopDrawing : t.review.drawHelp}
+      className={`flex size-10 shrink-0 items-center justify-center rounded-lg cursor-pointer ${active ? 'bg-cobalt text-white' : 'bg-card-soft text-muted hover:text-ink'}`}
+      onClick={() => { onToggle?.(); setActive(!active); }}>
+      <Pencil size={20} aria-hidden />
+    </button>
+  );
+  return { drawing, pencil, stopDrawing: () => setActive(false) } as const;
+}
+
 /**
  * The board only redraws when what it shows changes. Pages re-render often (Play's clock ticks ten
  * times a second) and pass fresh arrays and callbacks each time; the callbacks reach the board
@@ -180,7 +196,11 @@ export default function Board(props: BoardProps) {
   latest.current = props;
   const onMove = useCallback((m: BoardMove) => latest.current.onMove?.(m), []);
   const onLanding = useCallback((c: LandingCue) => latest.current.onLanding?.(c), []);
-  return <BoardView {...props} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />;
+  const { drawing, pencil } = useBoardDrawing();
+  return <>
+    <BoardView {...props} drawing={props.drawing ?? drawing} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />
+    {!props.drawing && !props.still && <div className="flex justify-end max-sm:px-3">{pencil}</div>}
+  </>;
 }
 
 function BoardImpl({
@@ -331,12 +351,13 @@ function BoardImpl({
   }, []);
   useEffect(clearDrawings, [fen, clearDrawings]);
   useEffect(() => {
-    if (drawing !== 'pencil') clearDrawings();
+    if (drawing === 'pencil') setSel(null);
+    else clearDrawings();
   }, [drawing, clearDrawings]);
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (promo || stroke || (drawing && (!e.isPrimary || drag))) return;
-    if (drawing && (e.button === 2 || (drawing === 'pencil' && e.button === 0))) {
+    if (promo || stroke || !e.isPrimary || drag) return;
+    if (e.button === 2 || (drawing === 'pencil' && e.button === 0)) {
       const from = squareFromPoint(e.clientX, e.clientY);
       if (!from) return;
       e.preventDefault();
@@ -345,7 +366,7 @@ function BoardImpl({
       return;
     }
     if (e.button !== 0) return;
-    if (drawing && marks.length) clearDrawings();
+    if (marks.length) clearDrawings();
     if (!interactive) return;
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (!sq) return;
@@ -424,7 +445,8 @@ function BoardImpl({
 
   // Keyboard play: arrows move a focus ring, Enter/Space picks up and drops.
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!interactive) return;
+    if (e.key === 'Escape') clearDrawings();
+    if (!interactive || drawing === 'pencil') return;
     const cur = focusSq ?? sel ?? (flip ? 'h8' : 'a1');
     const { c, r } = sqToRC(cur, flip);
     const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -515,7 +537,7 @@ function BoardImpl({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onContextMenu={drawing ? e => e.preventDefault() : undefined}
+        onContextMenu={e => e.preventDefault()}
         onLostPointerCapture={e => { if (stroke?.pointerId === e.pointerId) setStroke(null); }}
         onPointerCancel={e => {
           if (stroke?.pointerId === e.pointerId) setStroke(null);

@@ -2,8 +2,8 @@ import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Pencil, Play as PlayIcon } from 'lucide-react';
-import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon } from 'lucide-react';
+import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
 import EvalGraph from '../components/EvalGraph';
@@ -127,8 +127,8 @@ function GameReview({ gameId }: { gameId: string }) {
   const [ply, setPly] = useState(-1);
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
-  const [drawing, setDrawing] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const { drawing, pencil } = useBoardDrawing(() => setPlaying(false));
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
   const engineStatus = useEngineStatus(engine);
 
@@ -273,18 +273,13 @@ function GameReview({ gameId }: { gameId: string }) {
         </Chip>} />
       <div className="board-row flex gap-3">
         <EvalBar cp={curEval} orientation={orientation} />
-        <Board drawing={drawing ? 'pencil' : 'right-click'} fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
+        <Board drawing={drawing} fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
       <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' || game.imported.source === 'lichess' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
         right={<>
-          <button type="button" aria-pressed={drawing} aria-label={t.review.draw}
-            title={drawing ? t.review.stopDrawing : t.review.drawHelp}
-            className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${drawing ? 'bg-cobalt text-white' : 'text-muted hover:bg-card'}`}
-            onClick={() => { setPlaying(false); setDrawing(!drawing); }}>
-            <Pencil size={20} aria-hidden />
-          </button>
+          {pencil}
           <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
             style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
             <span className="hidden sm:inline">{resultChip}</span>

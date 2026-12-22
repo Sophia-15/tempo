@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import { ArrowDownUp, ChevronLeft, ChevronRight, ClipboardPaste, Cpu, RotateCcw, X } from 'lucide-react';
-import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
+import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
@@ -15,6 +15,7 @@ export default function Analysis() {
   const [startFen, setStartFen] = useState(new Chess().fen());
   const [sans, setSans] = useState<string[]>([]);
   const [ply, setPly] = useState(0);
+  const { drawing, pencil } = useBoardDrawing();
   const [flip, setFlip] = useState(false);
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [engineError, setEngineError] = useState(false);
@@ -96,7 +97,7 @@ export default function Analysis() {
       <Layout board={
         <div className="board-row flex gap-3">
           <EvalBar cp={whiteCp(ev)} mate={whiteMate(ev)} orientation={flip ? 'black' : 'white'} />
-          <Board fen={fen} orientation={flip ? 'black' : 'white'} interactive movable={turn as 'w' | 'b'} onMove={onMove} lastMove={lastMove}
+          <Board drawing={drawing} fen={fen} orientation={flip ? 'black' : 'white'} interactive movable={turn as 'w' | 'b'} onMove={onMove} lastMove={lastMove}
             mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(fen)}
             arrows={ev?.fen === fen && ev.lines[0] ? [{ from: ev.lines[0].uci.slice(0, 2), to: ev.lines[0].uci.slice(2, 4), color: 'var(--arrow-best)' }] : []} label={t.a11y.boards.analysis} />
         </div>
@@ -104,6 +105,7 @@ export default function Analysis() {
         <Card className="analysis-panel flex flex-col gap-4 min-[1100px]:h-[var(--panel-h)] min-[1100px]:overflow-y-auto">
           <header className="flex items-center justify-between flex-wrap gap-2">
             <h1 className="h2">{analysis.title}</h1>
+            {pencil}
             <Chip bg={mate ? 'var(--bad-tint)' : stalemate ? 'var(--sun-tint)' : 'var(--cobalt-tint)'}>
               {mate ? analysis.checkmate : stalemate ? analysis.stalemate : turn === 'w' ? analysis.white : analysis.black}
             </Chip>
