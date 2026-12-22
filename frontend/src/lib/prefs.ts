@@ -3,11 +3,12 @@
 // index.html reads the same key to set data-theme early and avoid a flash.
 import { create } from 'zustand';
 
-export type AppTheme = 'system' | 'light' | 'dark' | 'midnight';
+export const APP_THEMES = ['system', 'light', 'dark', 'midnight', 'comic'] as const;
+export type AppTheme = typeof APP_THEMES[number];
 /** Puzzle reactions (ring on the square, sound, Otto): after every move, only the last one (solved or wrong), or never. */
 export type PuzzleFx = 'every' | 'last' | 'off';
 export const PUZZLE_FX: PuzzleFx[] = ['every', 'last', 'off'];
-export type BoardThemeId = 'wood' | 'green' | 'ocean' | 'slate' | 'lilac' | 'coral';
+export type BoardThemeId = 'wood' | 'green' | 'ocean' | 'slate' | 'lilac' | 'coral' | 'comic';
 
 export interface BoardTheme {
   id: BoardThemeId;
@@ -25,6 +26,7 @@ export const BOARD_THEMES: BoardTheme[] = [
   { id: 'slate', light: '#DCDDE0', dark: '#858C99', lastLight: '#EDE393', lastDark: '#C1B55C', selLight: '#EBDD72', selDark: '#B7A945' },
   { id: 'lilac', light: '#EEE6F6', dark: '#9A82BE', lastLight: '#F3DE8C', lastDark: '#C9A95C', selLight: '#F1D670', selDark: '#C19D45' },
   { id: 'coral', light: '#F8E6D8', dark: '#D58A6E', lastLight: '#F7E07E', lastDark: '#E0B451', selLight: '#F5D65A', selDark: '#D8AC2E' },
+  { id: 'comic', light: '#C9B9FF', dark: '#695298', lastLight: '#FFDB48', lastDark: '#EF994D', selLight: '#99F4D4', selDark: '#4ED5B1' },
 ];
 
 export interface Prefs {
@@ -56,7 +58,7 @@ function load(): Prefs {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
     const p = { ...DEFAULTS, ...raw };
-    if (!['system', 'light', 'dark', 'midnight'].includes(p.theme)) p.theme = DEFAULTS.theme;
+    if (!APP_THEMES.includes(p.theme)) p.theme = DEFAULTS.theme;
     if (!BOARD_THEMES.some((b) => b.id === p.board)) p.board = DEFAULTS.board;
     if (!PUZZLE_FX.includes(p.puzzleFx)) p.puzzleFx = DEFAULTS.puzzleFx;
     return p;

@@ -607,7 +607,7 @@ func applyPrefsPatch(cur *Preferences, patch PreferencesPatch) error {
 	}
 	if patch.Theme != nil {
 		switch *patch.Theme {
-		case "system", "light", "dark", "midnight":
+		case "system", "light", "dark", "midnight", "comic":
 			cur.Theme = *patch.Theme
 		default:
 			return fmt.Errorf("%w: invalid theme", ErrValidation)
@@ -615,7 +615,7 @@ func applyPrefsPatch(cur *Preferences, patch PreferencesPatch) error {
 	}
 	if patch.Board != nil {
 		switch *patch.Board {
-		case "wood", "green", "ocean", "slate", "lilac", "coral":
+		case "wood", "green", "ocean", "slate", "lilac", "coral", "comic":
 			cur.Board = *patch.Board
 		default:
 			return fmt.Errorf("%w: invalid board theme", ErrValidation)

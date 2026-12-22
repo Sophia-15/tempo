@@ -1,0 +1,128 @@
+/* One More Square — the printed dots stay outside the playing squares. */
+[data-theme="comic"] {
+  color-scheme: dark;
+  --paper: #1b172f;
+  --card: #30264d;
+  --card-soft: #413263;
+  --line: #66538f;
+  --line-strong: #a48bd9;
+  --ink: #fff5da;
+  --ink-2: #eee5ff;
+  --muted: #c6b9e5;
+  --on-ink: #1b172f;
+  --coral: #d93e35; --coral-btn: #d33931; --coral-shadow: #892336;
+  --sun: #ffdb39; --sun-shadow: #ee9037;
+  --cobalt: #6641e4; --cobalt-shadow: #402697;
+  --berry: #b72c72; --berry-shadow: #80174d;
+  --teal: #39c6a6; --violet: #956aff;
+  --coral-tint: #56283e; --sun-tint: #503955; --cobalt-tint: #392976; --berry-tint: #51234d;
+  --teal-tint: #173f49; --violet-tint: #402d68; --good-tint: #194438; --bad-tint: #56253b;
+  --coral-text: #ffa593; --sun-text: var(--sun); --cobalt-text: #cfc2ff; --berry-text: #ffa7ce;
+  --teal-text: #89f7d4; --violet-text: #d4baff; --good-text: #92f3bd; --bad-text: #ffada2;
+  --arrow-best: #42e7b3;
+  --scrim: rgb(13 9 33 / 75%);
+  --track: rgb(255 255 255 / 14%);
+  --hover: rgb(255 255 255 / 8%);
+  --shadow: #100c21;
+  --tint-strength: 24%;
+  --accent-lift: 64%;
+  --r-lg: 16px;
+  --dots: radial-gradient(circle, #0c091c 1.4px, transparent 1.6px);
+}
+
+html[data-theme="comic"] {
+  body {
+    background-image: radial-gradient(ellipse at top center, var(--paper) 30%, transparent 110%), var(--dots);
+    background-size: 100% 100vh, 7px 7px;
+    background-attachment: fixed;
+  }
+  .h1 { text-shadow: 2px 3px #6840dc, 4px 5px var(--shadow); }
+  .card, .tint-card { box-shadow: 3px 5px var(--shadow); }
+  .choice.on { border-color: var(--sun); box-shadow: 0 4px var(--sun-shadow); }
+  nav > div > a[aria-current] { --ink: var(--sun); box-shadow: 0 4px var(--sun-shadow); }
+  [aria-label="tempo"] { --ink: var(--sun); }
+  :focus-visible { outline-color: var(--sun); }
+  .home-greeting {
+    position: relative;
+    isolation: isolate;
+    padding-left: 10px;
+  }
+  .home-greeting::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 142px;
+    aspect-ratio: 1;
+    left: 0;
+    background: var(--sun);
+    clip-path: polygon(50% 0,59% 10%,72% 4%,77% 17%,91% 16%,90% 31%,100% 38%,94% 50%,100% 62%,88% 69%,90% 83%,76% 83%,72% 96%,59% 90%,50% 100%,41% 90%,28% 96%,24% 83%,10% 83%,12% 69%,0 62%,6% 50%,0 38%,10% 31%,9% 16%,23% 17%,28% 4%,41% 10%);
+  }
+  @media (max-width: 600px) {
+    .home-greeting::before { width: 100px; }
+  }
+  .home-actions .tint-card {
+    position: relative;
+    isolation: isolate;
+    border: 2px solid var(--ink);
+  }
+  .home-actions .tint-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--dots) 0 0 / 6px 6px;
+    mask-image: radial-gradient(ellipse at top right, #0009, transparent 52%);
+  }
+  .home-actions .label {
+    align-self: flex-start;
+    padding: 4px 10px;
+    background: var(--paper);
+    color: var(--sun);
+    --cobalt-text: #98f6d3;
+    text-transform: uppercase;
+    font-family: var(--font-display);
+    transform: rotate(-2deg);
+  }
+  .home-actions .btn-ink { --bg: var(--sun); --edge: var(--sun-shadow); }
+  .board { box-shadow: 0 0 0 .45cqw var(--ink), 0 1cqw 0 .5cqw var(--shadow); }
+
+  .promo {
+    background: radial-gradient(ellipse, var(--paper) 35%, transparent), var(--dots) 0 0 / 6px 6px, var(--scrim);
+  }
+  .promo-box {
+    display: grid;
+    grid-template-columns: repeat(4, 20cqw);
+    background: transparent;
+    box-shadow: none;
+    font-family: var(--font-display);
+    font-weight: 800;
+  }
+  .promo-title {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: center;
+    font-size: 6cqw;
+    letter-spacing: -.04em;
+    margin-bottom: 3cqw;
+  }
+  .promo-box button {
+    width: 100%;
+    height: auto;
+    padding: 1.5cqw 0;
+    color: var(--ink);
+    background: var(--card);
+    border-color: #c9b9ff;
+    border-radius: 2cqw;
+    box-shadow: 0 1cqw #655094;
+  }
+  .promo-box .piece-art { height: 17cqw; width: 17cqw; margin: auto; }
+  .promo-name { display: block; text-transform: capitalize; font-size: 3.6cqw; }
+  .promo-box button:is(:hover, :focus-visible) {
+    background: var(--sun);
+    border-color: var(--ink);
+    color: var(--paper);
+    box-shadow: 0 1cqw var(--sun-shadow);
+    transform: translateY(-1.5cqw);
+  }
+}

@@ -42,7 +42,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="flex items-center gap-5 min-[900px]:gap-7">
+      <section className="home-greeting flex items-center gap-5 min-[900px]:gap-7">
         <Tico mood={remind ? 'time' : 'hi'} size={120} className="max-[600px]:!w-20 max-[600px]:!h-20" />
         <div className="min-w-0">
           <h1 className="h1">{t.home.greeting(partOfDay(hour), player.name || t.common.friend)}</h1>
@@ -50,7 +50,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 min-[1000px]:grid-cols-3 gap-5">
+      <section className="home-actions grid grid-cols-1 min-[1000px]:grid-cols-3 gap-5">
         <div className="tint-card flex flex-col gap-3 text-white" style={{ background: 'var(--coral)' }}>
           <span className="label">{t.home.playLabel}</span>
           <CharacterAvatar src={rec.avatar} alt={rec.name} size={104} style={{ border: '4px solid #fff' }} />

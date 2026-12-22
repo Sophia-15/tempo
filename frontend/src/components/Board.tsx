@@ -578,9 +578,11 @@ function BoardImpl({
         {promo && (
           <div className="promo" onPointerDown={(e) => e.stopPropagation()}>
             <div className="promo-box" role="dialog" aria-label={t.a11y.choosePiece}>
-              {['q', 'r', 'b', 'n'].map((p) => (
-                <button key={p} type="button" onClick={() => choosePromotion(p)} aria-label={t.a11y.promoteTo(p as PieceSymbol)} autoFocus={p === 'q'}>
+              <span className="promo-title">{t.a11y.promotionTitle}</span>
+              {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                <button key={p} type="button" onClick={() => choosePromotion(p)} aria-label={t.a11y.promoteTo(p)} autoFocus={p === 'q'}>
                   <PieceArt code={`${promo.color}${p.toUpperCase()}`} animate={false} />
+                  <span className="promo-name">{t.a11y.pieceNames[p]}</span>
                 </button>
               ))}
             </div>

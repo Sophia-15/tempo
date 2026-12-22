@@ -14,7 +14,7 @@ import { t } from '../content/strings';
 import { lang, setLang, type Lang } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
-import { BOARD_THEMES, PUZZLE_FX, usePrefs, type AppTheme, type BoardTheme, type Prefs } from '../lib/prefs';
+import { APP_THEMES, BOARD_THEMES, PUZZLE_FX, usePrefs, type AppTheme, type BoardTheme, type Prefs } from '../lib/prefs';
 import type { LandingCue } from '../lib/reactions';
 import { REACTIONS } from '../lib/pieceFace';
 import { sound } from '../lib/sound';
@@ -186,7 +186,7 @@ export default function Settings() {
 
         <Card className="flex flex-col gap-4">
           <h2 className="h2 !text-[22px]">{t.settings.board}</h2>
-          <div role="radiogroup" aria-label={t.settings.board} className="grid grid-cols-3 min-[800px]:grid-cols-6 gap-2.5 min-[520px]:gap-3">
+          <div role="radiogroup" aria-label={t.settings.board} className="grid grid-cols-3 min-[800px]:grid-cols-7 gap-2.5 min-[520px]:gap-3">
             {BOARD_THEMES.map((b) => (
               <Choice key={b.id} on={prefs.board === b.id} onClick={() => updatePrefs({ board: b.id })}>
                 <MiniBoard theme={b} />
@@ -198,8 +198,8 @@ export default function Settings() {
 
         <Card className="flex flex-col gap-4">
           <h2 className="h2 !text-[22px]">{t.settings.theme}</h2>
-          <div role="radiogroup" aria-label={t.settings.theme} className="grid grid-cols-2 min-[640px]:grid-cols-4 gap-3">
-            {(['system', 'light', 'dark', 'midnight'] as AppTheme[]).map((th) => (
+          <div role="radiogroup" aria-label={t.settings.theme} className="grid grid-cols-2 min-[640px]:grid-cols-5 gap-3">
+            {APP_THEMES.map((th) => (
               <Choice key={th} on={prefs.theme === th} onClick={() => updatePrefs({ theme: th })}>
                 <ThemeSwatch theme={th} />
                 <span className="font-extrabold text-[15px] leading-tight">{t.settings.themes[th]}</span>
