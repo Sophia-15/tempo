@@ -1,4 +1,3 @@
-import PuzzleRatingToggle from '../components/PuzzleRatingToggle';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, Zap, SlidersHorizontal } from 'lucide-react';
@@ -39,7 +38,6 @@ export default function Puzzles() {
             ))}
           </div>
         </div>
-        <PuzzleRatingToggle />
         <PrimaryButton color="coral" to="/puzzles/rated" className="!min-h-[60px] !px-8 !text-[22px]">{t.common.start}</PrimaryButton>
       </Card>
 

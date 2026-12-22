@@ -66,7 +66,7 @@ interface State {
   /** Save games from a PGN: no rating, streak or award changes. */
   importGames: (gs: Game[]) => Promise<void>;
   updateGame: (g: Game) => Promise<void>;
-  recordAttempt: (a: PuzzleAttempt, opts: { ratingFn?: (p: Player) => Player; mode?: string; missed?: boolean; correctMoves?: number }) => Promise<void>;
+  recordAttempt: (a: PuzzleAttempt, opts: { ratingFn?: (p: Player) => Player; mode?: string; missed?: boolean; hintAfterMiss?: boolean; correctMoves?: number }) => Promise<void>;
   recordLesson: (courseId: string, page: number, done: boolean) => void;
   setSrs: (lineId: string, card: Card, grade?: Grade) => void;
   setArena: (repId: string, r: Rating) => void;
@@ -331,7 +331,7 @@ export const useStore = create<State>((set, get) => {
       checkAwardsLocal();
     },
 
-    recordAttempt: async (a, { ratingFn, mode, missed, correctMoves }) => {
+    recordAttempt: async (a, { ratingFn, mode, missed, hintAfterMiss, correctMoves }) => {
       if (get().mode === 'remote') {
         const res = await apiFetch<{
           attempt: PuzzleAttempt;
@@ -350,6 +350,7 @@ export const useStore = create<State>((set, get) => {
             solved: a.solved,
             usedHint: a.usedHint,
             missed: !!missed,
+            hintAfterMiss: !!hintAfterMiss,
             seconds: a.seconds,
             correctMoves: correctMoves ?? 1,
           },
@@ -361,7 +362,7 @@ export const useStore = create<State>((set, get) => {
           vol: res.puzzleVol,
           best: res.puzzleBest,
           history:
-            res.attempt.mode === 'rated' && !res.attempt.usedHint
+            res.attempt.mode === 'rated'
               ? [...cur.puzzle.history, { date: res.attempt.at, value: res.puzzleValue }].slice(-2000)
               : cur.puzzle.history,
         };

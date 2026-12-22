@@ -19,12 +19,13 @@ import (
 var ErrValidation = errors.New("validation error")
 
 type AttemptInput struct {
-	Mode         string `json:"mode"` // rated | daily | rush | custom | opening
-	Solved       bool   `json:"solved"`
-	UsedHint     bool   `json:"usedHint"`
-	Missed       bool   `json:"missed"`
-	Seconds      int    `json:"seconds"`
-	CorrectMoves int    `json:"correctMoves"`
+	Mode          string `json:"mode"` // rated | daily | rush | custom | opening
+	Solved        bool   `json:"solved"`
+	UsedHint      bool   `json:"usedHint"`
+	Missed        bool   `json:"missed"`
+	HintAfterMiss bool   `json:"hintAfterMiss"`
+	Seconds       int    `json:"seconds"`
+	CorrectMoves  int    `json:"correctMoves"`
 }
 
 type AttemptRecord struct {
@@ -69,8 +70,9 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 	default:
 		return nil, fmt.Errorf("%w: invalid puzzle mode", ErrValidation)
 	}
-	// Older clients can still submit a hinted attempt as rated. Store it as practice.
-	if in.Mode == "rated" && in.UsedHint {
+	// A first hint taken before a mistake makes the whole attempt practice.
+	ratedMiss := in.UsedHint && in.HintAfterMiss && in.Missed && !in.Solved
+	if in.Mode == "rated" && in.UsedHint && !ratedMiss {
 		in.Mode = "custom"
 	}
 	if in.Seconds < 0 {
@@ -186,7 +188,11 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 		if in.Mode == "rated" {
 			puzUpdatedRaw = nowStr
 			before := puz.Value
-			puz = chess.RatePuzzle(puz, puzRating, len(moves), in.Solved, in.UsedHint, in.Seconds, in.CorrectMoves, now)
+			if ratedMiss {
+				puz = chess.Glicko2(puz, puzRating, chess.PuzzleRD, 0, now)
+			} else {
+				puz = chess.RatePuzzle(puz, puzRating, len(moves), in.Solved, in.UsedHint, in.Seconds, in.CorrectMoves, now)
+			}
 			ratingDelta = puz.Value - before
 			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO rating_history (user_id, kind, scope_id, value, rd, recorded_at) VALUES (?, 'puzzle', '', ?, ?, ?)`,

@@ -242,6 +242,7 @@ export const strings = {
     allThemes: 'Show all themes', lessThemes: 'Show fewer themes',
     title: 'Puzzles',
     rated: 'Rated', hintUnrated: 'You used a hint. This puzzle won’t affect your rating.',
+    hintAfterMiss: 'Your mistake came before the hint, so this puzzle still counts as a loss.',
     yourRating: 'Your rating',
     ratingLine: (pct: number | null) => `puzzle rating${pct === null ? '' : ` · ${pct}% solved`}`,
     diff: { standard: 'Standard', hard: 'Hard', extra: 'Extra hard', random: 'Random' },

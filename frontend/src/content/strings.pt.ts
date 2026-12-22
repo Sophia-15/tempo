@@ -249,6 +249,7 @@ export const strings: Strings = {
     allThemes: 'Mostrar todos os temas', lessThemes: 'Mostrar menos temas',
     title: 'Problemas',
     rated: 'Valendo rating', hintUnrated: 'Você usou uma dica. Este problema não vai alterar seu rating.',
+    hintAfterMiss: 'Você errou antes de pedir a dica, então este problema ainda conta como derrota.',
     yourRating: 'Seu rating',
     ratingLine: (pct) => `rating de problemas${pct === null ? '' : ` · ${pct}% resolvidos`}`,
     diff: { standard: 'Normal', hard: 'Difícil', extra: 'Muito difícil', random: 'Aleatório' },

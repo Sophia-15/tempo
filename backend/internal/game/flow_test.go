@@ -158,6 +158,7 @@ func TestPhase3EndToEndGameplayPuzzlesSRSAndBootstrap(t *testing.T) {
 	for _, body := range []string{
 		`{"mode":"rated","solved":true,"usedHint":true,"correctMoves":1}`,
 		`{"mode":"rated","solved":false,"usedHint":true,"missed":true}`,
+		`{"mode":"custom","solved":false,"usedHint":true,"missed":true,"hintAfterMiss":true}`,
 		`{"mode":"custom","solved":true,"usedHint":false,"correctMoves":1}`,
 	} {
 		rec := do(http.MethodPost, "/api/v1/puzzles/puz1/attempts", body)
@@ -174,6 +175,16 @@ func TestPhase3EndToEndGameplayPuzzlesSRSAndBootstrap(t *testing.T) {
 	}
 	if historyAfter != historyBefore {
 		t.Fatal("practice changed puzzle rating history")
+	}
+
+	lateHint := do(http.MethodPost, "/api/v1/puzzles/puz1/attempts",
+		`{"mode":"rated","solved":false,"missed":true,"usedHint":true,"hintAfterMiss":true,"correctMoves":1}`)
+	var loss puzzle.AttemptResult
+	if lateHint.Code != http.StatusCreated || json.Unmarshal(lateHint.Body.Bytes(), &loss) != nil {
+		t.Fatalf("record hint after mistake: %s", lateHint.Body.String())
+	}
+	if loss.Attempt.Mode != "rated" || !loss.Attempt.UsedHint || loss.RatingDelta >= 0 || loss.PuzzleValue >= attRes.PuzzleValue {
+		t.Fatalf("expected a rated loss after a late hint: %+v", loss)
 	}
 
 	// 5. Create custom opening -> review line with FSRS-5 -> record Arena result.

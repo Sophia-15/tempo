@@ -451,7 +451,7 @@ export default function Play() {
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={t.levels[char.level] ?? char.level} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={0} orientation={previewOrientation} />}
-              <Board fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
+              <Board key={previewOrientation} fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
             </div>
             <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
           </>
@@ -529,7 +529,7 @@ export default function Play() {
               right={<GameStats clock={topClock} active={turn !== playerColor && !end} />} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
-              <Board fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
+              <Board key={orientation} fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
                 movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>

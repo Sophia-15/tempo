@@ -23,7 +23,7 @@ import OttoCoach from '../components/OttoCoach';
 
 type Mode = 'rated' | 'daily' | 'rush' | 'custom' | 'opening';
 /** `solved` is a clean solve (it earns points); `missed` means a wrong move came first, then the solution. */
-interface RunResult { solved: boolean; usedHint: boolean; seconds: number; correctMoves: number; missed?: boolean }
+interface RunResult { solved: boolean; usedHint: boolean; hintAfterMiss: boolean; seconds: number; correctMoves: number; missed?: boolean }
 
 /**
  * Plays one puzzle: the opponent's first move, then the player's moves with automatic replies.
@@ -32,10 +32,12 @@ interface RunResult { solved: boolean; usedHint: boolean; seconds: number; corre
  */
 function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retry = true) {
   const [fen, setFen] = useState('');
+  const [side, setSide] = useState<'w' | 'b'>('w');
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [k, setK] = useState(1);
   const [status, setStatus] = useState<'intro' | 'playing' | 'solved' | 'failed'>('intro');
   const [hintLevel, setHintLevel] = useState(0);
+  const [hintAfterMiss, setHintAfterMiss] = useState(false);
   const [shake, setShake] = useState(0);
   const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const [arrows, setArrows] = useState<Arrow[]>([]);
@@ -66,11 +68,14 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     timers.current.forEach((id) => window.clearTimeout(id));
     timers.current = [];
     setUndoing(false);
+    // The opponent plays first. Change perspective together with the position.
+    setSide(new Chess(puzzle.fen).turn() === 'w' ? 'b' : 'w');
     setFen(puzzle.fen);
     setLastMove(null);
     setK(1);
     setStatus('intro');
     setHintLevel(0);
+    setHintAfterMiss(false);
     setFeedback(null);
     setArrows([]);
     setLanding(null);
@@ -95,7 +100,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     setStatus(solved ? 'solved' : 'failed');
     const r: RunResult = {
       solved: solved && !missed.current, missed: solved && missed.current,
-      usedHint: hintLevel > 0, seconds: Math.round((performance.now() - started.current) / 1000), correctMoves: correct,
+      usedHint: hintLevel > 0, hintAfterMiss, seconds: Math.round((performance.now() - started.current) / 1000), correctMoves: correct,
     };
     if (!reacted) {
       if (solved) sound.playSuccess(); else sound.playError();
@@ -105,7 +110,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     // Saving the attempt updates the whole app and opens the result box: do it once the
     // reaction has played, so that work does not land in the middle of the animation.
     window.setTimeout(() => onFinish(r), 900);
-  }, [onFinish, hintLevel]);
+  }, [onFinish, hintLevel, hintAfterMiss]);
 
   const onMove = (bm: BoardMove) => {
     if (!puzzle || status !== 'playing' || undoing) return;
@@ -167,14 +172,15 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     if (!puzzle || status !== 'playing') return;
     const u = puzzle.moves[k];
     setFeedback(null);
-    if (hintLevel === 0) setHintLevel(1);
-    else { setHintLevel(2); setArrows([{ from: u.slice(0, 2), to: u.slice(2, 4), color: 'var(--arrow-hint)' }]); }
+    if (hintLevel === 0) {
+      setHintAfterMiss(missed.current);
+      setHintLevel(1);
+    } else { setHintLevel(2); setArrows([{ from: u.slice(0, 2), to: u.slice(2, 4), color: 'var(--arrow-hint)' }]); }
   };
   const highlights = puzzle && status === 'playing' && hintLevel >= 1 ? [puzzle.moves[k].slice(0, 2)] : [];
 
-  const side = fen ? (new Chess(puzzle?.fen ?? fen).turn() === 'w' ? 'b' : 'w') : 'w';
   const canMove = status === 'playing' && !undoing;
-  return { fen, lastMove, status, canMove, onMove, hint, hintLevel, shake, feedback, arrows, highlights, landing, landed, onLanding, side: side as 'w' | 'b' };
+  return { fen, lastMove, status, canMove, onMove, hint, hintLevel, hintAfterMiss, shake, feedback, arrows, highlights, landing, landed, onLanding, side };
 }
 
 export default function PuzzleSolve() {
@@ -225,7 +231,7 @@ function useRecord() {
       puzzleId: p.id, mode: kind, solved: r.solved, usedHint: r.usedHint, seconds: r.seconds, ratingDelta, points: pts.total,
       at: new Date().toISOString(), themes: p.themes, rating: p.rating,
     };
-    await recordAttempt(a, { ratingFn, mode, missed: r.missed, correctMoves: r.correctMoves });
+    await recordAttempt(a, { ratingFn, mode, missed: r.missed, hintAfterMiss: r.hintAfterMiss, correctMoves: r.correctMoves });
     return { ratingDelta, points: pts.total, parts: pts.parts };
   }, [attempts, player, recordAttempt]);
 }
@@ -255,7 +261,8 @@ function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; 
     return [m, m ? null : checkSquare(run.fen)];
   }, [run.fen]);
   if (!run.fen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
-  return <Board fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.canMove} onMove={run.onMove}
+  // A change of perspective must not animate the pieces across the flipped grid.
+  return <Board key={orientation} fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.canMove} onMove={run.onMove}
     arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={check} label={t.a11y.boards.puzzle}
     outcome={run.status === 'solved' ? run.side : null} landing={run.landing} onLanding={run.onLanding} />;
 }
@@ -298,21 +305,22 @@ function ResultBox({ solved, missed, usedHint, delta, points, speed, onNext, nex
   );
 }
 
-function PlayerPuzzleRating() {
+function PlayerPuzzleRating({ stacked = false }: { stacked?: boolean }) {
   const rating = useStore(s => s.player.puzzle);
   return (
-    <span className="inline-flex items-baseline gap-2 text-sm font-bold text-muted">
+    <span className={`inline-flex text-sm font-bold text-muted ${stacked ? 'flex-col leading-tight' : 'items-baseline gap-2'}`}>
       {t.puzzles.yourRating}
       <span className="num text-[20px] text-ink">{rating.value}{isProvisional(rating) ? '?' : ''}</span>
     </span>
   );
 }
 
-function PuzzleHeader({ to = '/puzzles', label = t.puzzles.title }: { to?: string; label?: string }) {
+function PuzzleHeader({ to = '/puzzles', label = t.puzzles.title, children }: { to?: string; label?: string; children?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <BackLink to={to} label={label} />
-      <PlayerPuzzleRating />
+      <PlayerPuzzleRating stacked={!!children} />
+      {children}
     </div>
   );
 }
@@ -358,7 +366,7 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
     if (!puzzle) return;
     seen.add(puzzle.id);
     // Keep selecting puzzles at the chosen difficulty. Save unrated attempts as practice.
-    const attemptMode = mode === 'rated' && (!rated || r.usedHint) ? 'custom' : mode;
+    const attemptMode = mode === 'rated' && (!rated || (r.usedHint && !r.hintAfterMiss)) ? 'custom' : mode;
     const res = await record(attemptMode, puzzle, r);
     setResult({ solved: r.solved, missed: r.missed, usedHint: r.usedHint, delta: attemptMode === 'rated' ? res.ratingDelta : null, points: res.points,
       speed: mode === 'rated' ? speedOf(puzzle, r.seconds) : undefined });
@@ -383,7 +391,11 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
   return (
     <Layout board={<PuzzleBoard run={run} orientation={orientation} />} panel={
       <div className="card flex flex-col gap-5">
-        {!(mode === 'daily' && result) && <PuzzleHeader />}
+        {mode === 'rated' ? (
+          <PuzzleHeader>
+            <PuzzleRatingToggle hinted={run.hintLevel > 0 && !run.hintAfterMiss} locked={run.hintAfterMiss || run.feedback !== null || !!result} />
+          </PuzzleHeader>
+        ) : !result && <PuzzleHeader />}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="label text-muted">{mode === 'daily' ? t.puzzles.daily : `${t.puzzles.diff[player.settings.difficulty]} · ${puzzle.rating}`}</span>
           {mode === 'rated' && (
@@ -394,14 +406,11 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
             </span>
           )}
         </div>
-        {mode === 'rated' && (
-          <div className="flex items-center justify-between gap-3">
-            <PuzzleRatingToggle hinted={run.hintLevel > 0} locked={run.feedback !== null || !!result} />
-            {run.hintLevel > 0 && <span role="status" className="text-sm font-semibold text-muted">{t.puzzles.hintUnrated}</span>}
-          </div>
-        )}
         <Coach run={run} tint="var(--sun-tint)">
           {coachLine(run) ?? <Goal p={puzzle} side={run.side} />}
+          {mode === 'rated' && run.hintLevel > 0 && (
+            <span role="status" className="block mt-1 text-sm font-semibold">{rated && run.hintAfterMiss ? t.puzzles.hintAfterMiss : t.puzzles.hintUnrated}</span>
+          )}
         </Coach>
         {result ? (
           <ResultBox {...result} onNext={mode === 'daily' ? () => navigate('/puzzles') : () => { void loadNext(); }}

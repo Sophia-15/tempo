@@ -62,7 +62,6 @@ function rcToSq(c: number, r: number, flip: boolean) {
   const f = flip ? 7 - c : c, rr = flip ? 7 - r : r;
   return `${FILES[f]}${8 - rr}`;
 }
-const isLight = (sq: string) => ((sq.charCodeAt(0) - 97) + Number(sq[1])) % 2 === 1;
 
 function placementOf(fen: string): Omit<Placed, 'id' | 'col'>[] {
   const rows = fen.split(' ')[0].split('/');
@@ -462,7 +461,7 @@ function BoardImpl({
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const sq = rcToSq(c, r, flip);
-      const light = isLight(sq);
+      const light = (r + c) % 2 === 0; // a8 and h1 are both light.
       const occupied = !!pieceAt(sq);
       squares.push(
         <div key={sq} data-square={sq}

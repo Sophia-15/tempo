@@ -23,7 +23,7 @@ export function targetSeconds(p: Puzzle): number {
   return Math.round((10 + 12 * playerMoves(p)) * level);
 }
 
-export interface Attempt { solved: boolean; usedHint: boolean; seconds: number; correctMoves: number }
+export interface Attempt { solved: boolean; usedHint: boolean; hintAfterMiss: boolean; seconds: number; correctMoves: number }
 export type Speed = 'fast' | 'ok' | 'slow';
 
 /** The game score this attempt counts as, from 0 (loss) to 1 (win). */
@@ -41,7 +41,10 @@ export function speedOf(p: Puzzle, seconds: number): Speed {
 }
 
 export function ratePuzzle(r: Rating, p: Puzzle, a: Attempt): Rating {
-  if (a.usedHint) return r;
+  if (a.usedHint) {
+    // A miss before the first hint counts as a loss, without credit for assisted moves.
+    return a.hintAfterMiss ? glicko2(r, p.rating, PUZZLE_RD, 0) : r;
+  }
   return glicko2(r, p.rating, PUZZLE_RD, puzzleScore(p, a));
 }
 
