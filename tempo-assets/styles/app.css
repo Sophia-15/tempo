@@ -1,0 +1,661 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./comic.css";
+
+/* Expose the tokens to Tailwind utilities (bg-paper, text-ink, border-line, ...) */
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-card-soft: var(--card-soft);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-on-ink: var(--on-ink);
+  --color-muted: var(--muted);
+  --color-coral: var(--coral);
+  --color-coral-btn: var(--coral-btn);
+  --color-coral-shadow: var(--coral-shadow);
+  --color-coral-tint: var(--coral-tint);
+  --color-sun: var(--sun);
+  --color-sun-shadow: var(--sun-shadow);
+  --color-sun-tint: var(--sun-tint);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-shadow: var(--cobalt-shadow);
+  --color-cobalt-tint: var(--cobalt-tint);
+  --color-berry: var(--berry);
+  --color-berry-shadow: var(--berry-shadow);
+  --color-berry-tint: var(--berry-tint);
+  --color-teal: var(--teal);
+  --color-teal-tint: var(--teal-tint);
+  --color-violet: var(--violet);
+  --color-violet-tint: var(--violet-tint);
+  --color-good: var(--good);
+  --color-good-tint: var(--good-tint);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
+  --font-sans: var(--font-body);
+}
+
+@layer base {
+  * { box-sizing: border-box; }
+  html, body, #root { min-height: 100%; margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 800; margin: 0; }
+  p { margin: 0; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+}
+
+.h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(36px, 5vw, 48px); letter-spacing: -0.03em; line-height: 1.05; }
+.h2 { font-family: var(--font-display); font-weight: 800; font-size: 26px; letter-spacing: -0.02em; line-height: 1.1; }
+.big-num { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.label { font-size: 15px; font-weight: 800; }
+.mono { font-family: var(--font-mono); font-weight: 500; }
+/* Ratings, scores and counts: the body font with equal-width digits so they line up. */
+.num { font-family: var(--font-body); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Cards */
+.card { background: var(--card); border: 2px solid var(--line); border-radius: var(--r-lg); padding: 24px; }
+.tint-card { border-radius: var(--r-lg); padding: 24px; }
+
+/* Primary buttons: solid colour, hard bottom shadow that sinks on press */
+.btn {
+  --bg: var(--coral-btn); --edge: var(--coral-shadow); --fg: #fff;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 60px; padding: 0 28px; border: 0; border-radius: 10px;
+  background: var(--bg); color: var(--fg); box-shadow: 0 6px 0 var(--edge);
+  font-family: var(--font-display); font-weight: 800; font-size: 20px; letter-spacing: -0.01em;
+  cursor: pointer; text-decoration: none; margin-bottom: 6px;
+  transition: background-color 250ms ease, transform 100ms ease, box-shadow 100ms ease, filter 200ms ease;
+}
+.btn:hover:not(:disabled) { filter: brightness(1.05); }
+.btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--edge); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn.sm { min-height: 52px; font-size: 18px; border-radius: var(--r-md); box-shadow: 0 5px 0 var(--edge); padding: 0 22px; }
+.btn.sm:active:not(:disabled) { box-shadow: 0 1px 0 var(--edge); }
+.btn-coral { --bg: var(--coral-btn); --edge: var(--coral-shadow); }
+.btn-sun { --bg: var(--sun); --edge: var(--sun-shadow); --fg: #221C18; }
+.btn-cobalt { --bg: var(--cobalt); --edge: var(--cobalt-shadow); }
+.btn-berry { --bg: var(--berry); --edge: var(--berry-shadow); }
+.btn-ink { --bg: var(--ink); --edge: var(--muted); --fg: var(--on-ink); }
+/* Sits on coloured cards, so it stays white in every theme. */
+.btn-white { --bg: #FFFFFF; --edge: rgba(34, 28, 24, .25); --fg: #221C18; }
+
+/* Secondary buttons */
+.btn2 {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 0 20px; border-radius: var(--r-md);
+  background: var(--card); color: var(--ink); border: 2px solid var(--line);
+  font-weight: 800; font-size: 16px; cursor: pointer; text-decoration: none;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+.btn2:hover:not(:disabled) { background: var(--card-soft); border-color: var(--line-strong); }
+.btn2:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Pills */
+.pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 20px; border-radius: var(--r-md);
+  background: var(--card); color: var(--ink); border: 2px solid var(--line);
+  font-weight: 800; font-size: 16px; cursor: pointer; white-space: nowrap;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+.pill[aria-pressed="true"], .pill.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.pill:disabled { cursor: not-allowed; }
+
+/* Speech bubbles: pointy corner towards the avatar */
+.bubble { border-radius: 2px var(--r-lg) var(--r-lg) var(--r-lg); padding: 14px 18px; font-size: 17px; font-weight: 600; line-height: 1.45; transition: background-color 250ms ease; }
+
+/* Selectable cards (language, theme, board): thick border and a solid bottom edge */
+.choice {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+  padding: 14px 12px 12px; margin-bottom: 4px; min-width: 0;
+  background: var(--card); color: var(--ink); text-align: center; cursor: pointer;
+  border: 2px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 4px 0 var(--line);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 80ms ease, box-shadow 80ms ease;
+}
+.choice:hover { background: var(--card-soft); }
+.choice:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
+.choice.on { background: var(--card-soft); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+.choice.on:active { box-shadow: 0 1px 0 var(--ink); }
+
+/* On/off switch */
+.switch { position: relative; flex-shrink: 0; width: 56px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: var(--line-strong); cursor: pointer; transition: background-color 180ms ease; }
+.switch > span { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform 180ms cubic-bezier(.3, .7, .4, 1); }
+.switch[aria-checked="true"] { background: var(--good); }
+.switch[aria-checked="true"] > span { transform: translateX(24px); }
+
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--r-sm); font-size: 14px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+
+.progress { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.progress > span { display: block; height: 100%; border-radius: 999px; transition: width 300ms ease; }
+
+/* ---------- Board ---------- */
+.board-wrap { container-type: inline-size; width: 100%; position: relative; }
+/* Puzzle reaction on the landing square. Outside .board, so its ring is not cut off by the board's edge. */
+/* Solved puzzle: a tag over the square of the last move. Sized by the board. */
+.solved-tag { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 7; container-type: inline-size; }
+.pop-tile { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--good) 55%, transparent); animation: pop-tile 850ms ease both; }
+.pop-tag { position: absolute; bottom: 84%; left: 50%; translate: -50% 0; white-space: nowrap; padding: .25em .6em; border-radius: 5px; background: var(--card); color: var(--ink); font-weight: 800; font-size: max(11px, 19cqw); line-height: 1.2; box-shadow: 0 1px 4px var(--shadow); }
+.pop-tag.left { left: 0; translate: 0 0; }
+.pop-tag.right { left: auto; right: 0; translate: 0 0; }
+.pop-tag.below { bottom: auto; top: 84%; }
+.pop-check { position: absolute; right: -14%; top: -14%; width: 38%; aspect-ratio: 1; border-radius: 50%; background: var(--good); animation: pop-in 160ms ease both; }
+.pop-check svg { display: block; width: 100%; height: 100%; }
+/* Otto's words, without a box: they already sit between borders. Same height from start to finish. */
+.puzzle-coach { align-items: center; gap: 14px; }
+.puzzle-coach .bubble { display: flex; align-items: center; min-height: 68px; padding: 0; background: none !important; }
+.coach-title { font-size: 18px; font-weight: 800; line-height: 1.25; }
+/* Highlighter behind the headline, drawn from left to right. Yellow to read, red for a miss, green when right. */
+.coach-mark { --mark: var(--sun-tint); --mark-ink: var(--ink); padding: 1px 7px; margin-left: -7px; border-radius: 4px; color: var(--mark-ink); background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%; animation: coach-mark 380ms ease-out both; }
+.coach-mark.good { --mark: var(--good-tint); --mark-ink: var(--good-text); }
+.coach-mark.bad { --mark: var(--bad-tint); --mark-ink: var(--bad-text); }
+@keyframes coach-mark { from { background-size: 0 100%; } }
+.coach-line { margin-top: 3px; font-size: 15px; font-weight: 500; line-height: 1.4; color: var(--ink-2); }
+.rating-change { font-size: 15px; color: var(--muted); animation: coach-swap 200ms ease-out both; }
+@keyframes pop-tile { 0% { opacity: 0; transform: scale(.7); } 14% { opacity: 1; transform: scale(1.06); } 22%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.85); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.4); } }
+@keyframes coach-swap { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .pop-tile, .pop-check, .coach-mark, .rating-change { animation: none; } }
+.landing-fx { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 6; }
+.board {
+  position: relative; width: 100%; aspect-ratio: 1; display: grid;
+  grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  border-radius: var(--r-xs); overflow: hidden; user-select: none;
+  box-shadow: 0 1cqw 3cqw var(--shadow);
+}
+.board.interactive, .board.drawing { touch-action: none; }
+.board.drawing { -webkit-touch-callout: none; }
+.sq .painted-square { position: absolute; inset: 0; background: var(--bad); opacity: .62; pointer-events: none; }
+.sq { position: relative; }
+.sq.light { background: var(--sq-light); }
+.sq.dark { background: var(--sq-dark); }
+.sq.light.hl { background: var(--sq-last-light); }
+.sq.dark.hl { background: var(--sq-last-dark); }
+.sq { transition: background-color 120ms ease-out; }
+.sq.light.sel { background: var(--sq-sel-light); }
+.sq.dark.sel { background: var(--sq-sel-dark); }
+/* Rated last move: the yellow gives way to the rating colour a moment after the move lands. */
+.sq .rate-tint { position: absolute; inset: 0; pointer-events: none; animation: rate-in 380ms ease-out 140ms both; }
+.sq.light .rate-tint { background: color-mix(in srgb, var(--rate) 52%, var(--sq-light)); }
+.sq.dark .rate-tint { background: color-mix(in srgb, var(--rate) 58%, var(--sq-dark)); }
+.sq .drop-target { position: absolute; inset: 0; box-shadow: inset 0 0 0 0.55cqw rgba(255, 255, 255, .85); background: rgba(255, 255, 255, .14); pointer-events: none; z-index: 1; }
+.sq .coord { position: absolute; font-family: var(--font-body); font-weight: 800; font-size: 2.1cqw; line-height: 1; pointer-events: none; }
+.sq.light .coord { color: var(--sq-dark); }
+.sq.dark .coord { color: var(--sq-light); }
+.sq .coord.rank { top: 0.6cqw; left: 0.7cqw; }
+.sq .coord.file { bottom: 0.5cqw; right: 0.8cqw; }
+.sq .dot { position: absolute; left: 50%; top: 50%; width: 3.6cqw; height: 3.6cqw; margin: -1.8cqw 0 0 -1.8cqw; border-radius: 50%; background: rgba(34, 28, 24, .22); pointer-events: none; }
+.sq .ring { position: absolute; inset: 0.4cqw; border-radius: 50%; border: 1cqw solid rgba(34, 28, 24, .22); pointer-events: none; }
+.sq .check-glow { position: absolute; inset: 0; background: radial-gradient(circle, rgba(217, 58, 58, .95) 0%, rgba(217, 58, 58, .55) 35%, rgba(217, 58, 58, 0) 72%); pointer-events: none; }
+.sq .stalemate-glow { position: absolute; inset: 0; background: radial-gradient(circle, rgba(246, 185, 59, .92) 0%, rgba(246, 185, 59, .5) 48%, rgba(246, 185, 59, .14) 82%); box-shadow: inset 0 0 0 0.65cqw var(--sun); pointer-events: none; }
+.sq .kbd-focus { position: absolute; inset: 0; box-shadow: inset 0 0 0 0.7cqw var(--cobalt); pointer-events: none; }
+/* Slide timing matched to the user's reference video (duo.mp4): replies glide in ~90ms, the
+   player's own moves snap in ~60ms (.board.own), both easing out. Keep SLIDE_MS in Board.tsx in step. */
+.piece { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 2; transition: transform 90ms cubic-bezier(.25, .8, .35, 1); }
+.board.own .piece { transition-duration: 60ms; }
+.piece .piece-art { width: 100%; height: 100%; }
+/* Outline and shadow are baked into the SVG files (scripts/build-pieces.mjs): no live filters here. */
+.piece-art { display: block; overflow: visible; transform-origin: 50% 95%; }
+.piece.dragging { transition: none; z-index: 20; }
+.board-badge { position: absolute; display: flex; pointer-events: none; z-index: 5; }
+.board-badge > span { box-shadow: 0 0.3cqw 0.8cqw rgba(0, 0, 0, .25); border: 0.35cqw solid #fff; animation: pop 260ms cubic-bezier(.22, 1, .36, 1) 220ms both; }
+.arrows { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.promo { position: absolute; inset: 0; background: rgba(34, 28, 24, .45); z-index: 30; display: flex; align-items: center; justify-content: center; }
+.promo-box { background: var(--card); border-radius: var(--r-md); padding: 2cqw; display: flex; gap: 1.5cqw; box-shadow: 0 2cqw 4cqw rgba(0, 0, 0, .3); }
+.promo-box button { width: 14cqw; height: 14cqw; border-radius: var(--r-sm); border: 0.4cqw solid var(--line); background: var(--card-soft); cursor: pointer; padding: 1cqw; }
+.promo-box button:hover { border-color: var(--ink); }
+.promo-box .piece-art { width: 100%; height: 100%; }
+.promo-title, .promo-name { display: none; }
+
+/* Rating icon */
+
+@keyframes rate-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.5); } 70% { transform: scale(1.08); } 100% { opacity: 1; transform: scale(1); } }
+/* Wrong move: a small nudge, not a rattle (the user found the first one too strong). */
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.5cqw); } 50% { transform: translateX(0.45cqw); } 75% { transform: translateX(-0.2cqw); } }
+.shake { animation: shake 260ms ease-out; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.fade-up { animation: fade-up 250ms ease both; }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* Page column. Screens with a board get .wide (useWidePage): the full width and less
+   padding, so the board can be as large as the window allows. */
+.page { margin: 0 auto; width: 100%; max-width: 1176px; padding: 24px 16px; }
+@media (min-width: 900px) { .page { padding: 48px 56px; } }
+.page.wide { max-width: 1760px; padding-top: 16px; padding-bottom: 16px; }
+@media (min-width: 900px) { .page.wide { padding: 20px 32px; } }
+
+.review-panel .bubble { font-size: 16px; padding: 12px 14px; overflow-wrap: anywhere; }
+.review-panel .bubble .font-display { font-size: 18px; }
+.review-panel .switch { flex-shrink: 0; }
+/* Keep the commentary and controls anchored as the current move changes. */
+.review-coach .bubble {
+  display: grid;
+  grid-template-rows: 46px minmax(0, 1fr);
+  height: 184px;
+}
+.review-coach .bubble > [aria-live]:only-child { grid-row: 1 / -1; }
+.review-coach .bubble > :first-child:not([aria-live]) {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  margin-bottom: 0;
+  overflow-y: auto;
+}
+.review-coach .bubble [aria-live] { min-height: 0; }
+.review-coach .bubble [aria-live] > div { scrollbar-gutter: stable; }
+.review-panel .review-moves { scrollbar-gutter: stable; }
+.review-moves > div:nth-child(even) { background: var(--card); border-radius: 8px; }
+.review-moves button { padding-inline: 4px; gap: 5px; }
+.board-layout:has(.review-panel) .player-bar .num { flex-shrink: 0; }
+.board-layout:has(.review-panel) .player-bar .chip { max-width: 40%; }
+@media (min-width: 1400px) {
+  .review-coach .bubble { height: 156px; }
+}
+@media (min-width: 1100px) {
+  .page.wide:has(.review-panel) { padding-block: 16px; }
+  .board-layout:has(.review-panel) { align-items: center; }
+  .board-panel:has(> .review-loading) { align-self: flex-start; }
+  .board-panel > .review-panel:not(.review-loading) {
+    height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+  .review-panel > * { flex-shrink: 0; }
+  .review-panel > .btn { margin-top: auto; }
+  .review-panel > .review-moves { flex: 1 1 0; min-height: 86px; }
+  .board-layout:has(.review-panel) .player-bar { padding-left: 40px; }
+}
+@media (min-width: 1100px) and (max-height: 710px) {
+  .board-panel > .review-panel { gap: 8px; }
+  .review-coach .bubble { height: 148px; }
+}
+/* Match the slider's active track to the full graph width. */
+.eval-scrubber { appearance: none; }
+.eval-scrubber::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; }
+.eval-scrubber::-moz-range-thumb { width: 1px; border: 0; }
+
+/* The meter sits in its own gutter, outside the players' alignment. */
+.play-layout .board-col { --meter: 28px; --meter-gap: 12px; }
+.play-layout .board-row { gap: var(--meter-gap); }
+.play-layout .board-row > [role="meter"] { width: var(--meter); }
+.play-layout .board-col:has([role="meter"]) .player-bar {
+  padding-inline-start: calc(var(--meter) + var(--meter-gap));
+}
+.play-layout .board-panel { container: play / inline-size; }
+.play-setup {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 20px;
+  padding: 24px;
+}
+.play-setup > * { flex-shrink: 0; }
+.play-setup .opponent {
+  padding: 10px 2px;
+  gap: 3px;
+  border: 2px solid transparent;
+  font-size: 15px;
+}
+.play-setup .opponent:hover { border-color: var(--line-strong); }
+.play-setup .opponent .num { font-size: 14px; }
+.play-setup .pill, .play-layout .play-actions > button {
+  min-width: 0;
+  padding-inline: 4px;
+  gap: 5px;
+  white-space: normal;
+  line-height: 1.15;
+}
+.play-setup .pill { font-size: 15px; }
+@media (min-width: 1100px) {
+  .board-layout .board-panel { width: clamp(340px, 33%, 480px); }
+  .board-layout.play-layout {
+    column-gap: clamp(24px, 2vw, 36px);
+    min-height: calc(100dvh - 40px);
+    align-items: center;
+  }
+  .play-layout .board-panel {
+    /* Inset the solid card from the rounded profile silhouettes at both ends. */
+    --profile-inset: clamp(6px, calc(var(--panel-h) * .05 - 21px), 16px);
+    height: calc(var(--panel-h) - 2 * var(--profile-inset));
+    container-type: size;
+  }
+  .play-layout .play-panel { height: 100%; }
+  .play-layout .board-col { row-gap: 10px; }
+  /* Share the available height between the picker and options without
+     leaving a large spacer above the action on tall screens. */
+  .play-setup {
+    height: 100%;
+    overflow-y: auto;
+    gap: clamp(14px, 3.6cqh, 32px);
+    padding: clamp(16px, 3cqh, 26px) clamp(16px, 5.5cqw, 26px);
+  }
+  .play-setup .h2 { font-size: clamp(21px, 6.3cqw, 26px); }
+  .play-setup .play-setup-group { gap: clamp(12px, 2.4cqh, 22px); flex-grow: 1; }
+  .play-setup .opponents {
+    flex: 1;
+    grid-template-rows: repeat(2, 1fr);
+    gap: clamp(8px, 1.4cqh, 14px);
+  }
+  .play-setup .opponent { padding-block: 8px; gap: clamp(3px, .75cqh, 7px); }
+  .play-setup .opponent img {
+    --portrait: clamp(38px, min(8cqh, 16cqw), 76px);
+    width: var(--portrait) !important;
+    height: var(--portrait) !important;
+  }
+  .play-setup .play-setup-options {
+    gap: clamp(14px, 2.8cqh, 26px);
+    padding-top: clamp(14px, 3.6cqh, 32px);
+  }
+  .play-setup .label { margin-bottom: 9px; }
+  .play-setup .pill { min-height: clamp(44px, 7cqh, 58px); }
+}
+@container play (width < 380px) {
+  .play-setup, .play-panel { padding: 16px; }
+  .play-setup .pill, .play-layout .play-actions > button { font-size: 14px; gap: 3px; }
+  .play-setup .opponent { font-size: 14px; }
+  .play-setup .pill > :is(svg, img, span) { max-width: 18px; }
+}
+@container play (height > 0px) and (height < 640px) {
+  .play-setup { gap: 14px; padding: 14px; }
+  .play-setup .play-setup-options { gap: 12px; padding-top: 14px; }
+  .play-setup .opponent { padding-block: 5px; gap: 2px; }
+  .play-setup .opponent img { --portrait: 38px; }
+  .play-setup .pill { min-height: 42px; }
+  .play-setup .label { margin-bottom: 5px; }
+  .play-setup .btn { min-height: 50px; }
+}
+@container play (height > 0px) and (height < 530px) {
+  .play-setup { gap: 10px; padding: 12px; }
+  .play-setup .play-setup-group { gap: 8px; }
+  .play-setup .play-setup-options { gap: 8px; padding-top: 10px; }
+  .play-setup .opponent img { --portrait: 32px; }
+  .play-setup .pill { min-height: 38px; }
+}
+/* Phones: board edge to edge, slim bars, game actions pinned to the bottom (like a chess app). */
+@media (max-width: 639px) {
+  .play-layout .board-col { --meter: 22px; --meter-gap: 10px; }
+  .board-layout.play-layout { padding-top: 6px; row-gap: 20px; }
+  .page.wide { padding: 6px 0 env(safe-area-inset-bottom); }
+  .play-panel { margin-bottom: 78px; }
+  .board-col { row-gap: 4px; }
+  .board-row { gap: 10px; }
+  .board-row > [role="meter"] { width: 22px; border-radius: 0; }
+  .board-row > [role="meter"] .eval-num { font-size: 9px; }
+  .board-col .board { border-radius: 0; }
+  .page.wide > div > .btn2.self-start { margin-inline: 16px; }
+  .board-col .player-bar { min-height: 40px; gap: 10px; padding: 0 12px; }
+  .board-col .player-bar .pb-av > * { width: 34px !important; height: 34px !important; font-size: 14px !important; }
+  .board-col .player-bar .text-\[18px\] { font-size: 15px; }
+  .board-col .player-bar .text-\[16px\] { font-size: 14px; }
+  .board-col .player-bar .text-\[14px\] { font-size: 12px; line-height: 1.2; }
+  .board-layout { gap: 8px; }
+  .board-panel > .card { border-radius: 0; border-left: 0; border-right: 0; padding: 14px 16px; gap: 12px; }
+  .board-panel .h2 { font-size: 20px; }
+  /* Show the instruction above the board and the action immediately below it. */
+  .board-layout:has(.puzzle-action) {
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+  .board-layout:has(.puzzle-action) .board-col { align-self: center; order: -2; }
+  /* The shake reaches past the screen edge; without this a scrollbar flashes and shrinks the board. */
+  .board-layout:has(.puzzle-action) { overflow-x: clip; }
+  .board-panel:has(.puzzle-action),
+  .board-panel > .card:has(.puzzle-action) { display: contents; }
+  .board-panel > .card:has(.puzzle-action) > * { margin-inline: 14px; }
+  .board-panel:has(.puzzle-action) .puzzle-coach { order: -3; gap: 12px; padding-block: 8px 6px; }
+  .board-panel:has(.puzzle-action) .puzzle-nav { justify-content: space-between; }
+  .board-panel .own-nav details { margin-inline: auto; }
+  .puzzle-coach > :first-child { width: 44px !important; height: 44px !important; }
+  .puzzle-coach .bubble { min-height: 44px; }
+  .coach-title { font-size: 16px; }
+  .coach-line { margin-top: 1px; font-size: 14px; }
+  .board-panel .puzzle-action { order: -1; min-height: 48px; margin-top: 4px; }
+  .board-panel .puzzle-action > * { min-height: 48px; }
+  .play-chat { height: 150px; }
+  .play-moves { height: 96px; }
+  .play-head { gap: 8px; }
+  .play-head .play-new { padding: 0 14px; font-size: 14px; }
+  .play-head .chip { font-size: 13px; }
+  .play-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 2px solid var(--line); }
+}
+@media (min-width: 1100px) and (max-width: 1220px), (min-width: 1100px) and (max-height: 560px) {
+  .board-panel .analysis-panel { padding: 14px; gap: 8px; }
+  .analysis-panel .h2 { font-size: 22px; }
+}
+/* Laptop screens: the board is limited by height, so everything above and below it gets compact. */
+@media (min-width: 1100px) and (max-height: 960px) {
+  .page.wide { padding-top: 10px; padding-bottom: 10px; }
+  .board-layout.play-layout { min-height: calc(100dvh - 20px); }
+  .board-col { row-gap: 6px; }
+  .player-bar { min-height: 40px; gap: 10px; }
+  .player-bar .pb-av > * { width: 36px !important; height: 36px !important; font-size: 15px !important; }
+  .player-bar .text-\[18px\] { font-size: 16px; }
+  .player-bar .text-\[14px\] { font-size: 13px; line-height: 1.2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+
+/* Shared editorial cards for opening repertoires and endgame positions. */
+.study-card {
+  border-left: 4px solid var(--study-accent, var(--line-strong));
+}
+.study-card:hover {
+  border-color: var(--line-strong);
+  border-left-color: var(--study-accent, var(--ink));
+  box-shadow: 0 8px 20px -10px var(--shadow);
+}
+.study-preview {
+  width: 162px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--study-tint, var(--card-soft)) 42%, var(--card-soft));
+  border-right: 1px solid var(--line);
+}
+@media (max-width: 599px) {
+  .study-preview { width: 122px; padding: 10px; }
+  .study-body { padding: 12px 14px; gap: 8px; }
+  .study-card .h2 { font-size: 17px !important; overflow-wrap: anywhere; }
+}
+
+/* Opening detail. The board sets the row height, and the lines use the remaining space. */
+.opening-study {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 620px;
+  margin-inline: auto;
+}
+.opening-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: -12px;
+}
+.opening-tiers { background: var(--hover); }
+.opening-tiers .pill {
+  min-height: 40px;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+}
+.opening-tiers .pill:hover { color: var(--ink); }
+.opening-tiers .pill[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 1px 3px var(--shadow);
+}
+.opening-panel, .opening-setup.card { display: flex; flex-direction: column; gap: 16px; }
+.opening-setup.card { padding: 20px; }
+.opening-lines { max-height: 460px; }
+@media (min-width: 1100px) {
+  .opening-study {
+    --panel-width: clamp(350px, 40%, 480px);
+    grid-template-columns: minmax(0, 1fr) var(--panel-width);
+    column-gap: 24px;
+    max-width: clamp(840px, min(calc((100dvh - 80px) / 0.6), calc(100dvh + 384px)), 1392px);
+  }
+  .opening-panel { contain: size; min-height: 0; }
+  .opening-panel section { flex: 1; }
+  .opening-lines { max-height: none; }
+}
+@media (max-width: 639px), (min-width: 1100px) and (max-width: 1279px), (max-height: 760px) {
+  .opening-setup.card { padding: 14px; gap: 12px; }
+  .opening-panel { gap: 12px; }
+}
+@media (max-width: 639px) {
+  .opening-head { margin: 0 12px 0 0; gap: 8px; }
+  .opening-head h1 { font-size: 23px; }
+  .opening-panel { margin-inline: 12px; padding-bottom: 16px; }
+  .opening-study .board { border-radius: 0; }
+  .opening-setup .pill { font-size: 14px; }
+}
+
+@media (min-width: 1100px) and (max-width: 1199px), (min-width: 1100px) and (max-height: 640px) {
+  .opening-setup.card { gap: 8px; padding: 12px; }
+}
+@media (max-width: 359px) {
+  .opening-setup .btn svg, .opening-setup .btn2 svg { display: none; }
+}
+
+/* Custom puzzle filters and live practice summary. */
+.custom-puzzles { container-type: inline-size; }
+.custom-builder { display: grid; }
+.custom-builder .pill { padding: 6px; white-space: normal; line-height: 1.25; }
+.custom-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.custom-ranges .pill { flex: 1 0 100px; padding-inline: 2px; font-size: 15px; white-space: nowrap; }
+.custom-builder fieldset { min-width: 0; }
+@container (min-width: 540px) {
+  .custom-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 848px) {
+  .custom-builder { grid-template-columns: minmax(0, 1fr) 30%; }
+  .custom-summary > div { flex-direction: column; }
+}
+@media (min-width: 900px) {
+  .custom-puzzles { margin-top: -24px; }
+}
+@container (540px <= width < 848px) {
+  .custom-summary { flex-direction: row; }
+  .custom-summary img { max-width: 72px; max-height: 72px; }
+  .custom-summary .btn { width: 30%; flex-shrink: 0; }
+}
+@container (width < 360px) {
+  .custom-builder .pill { font-size: 14px; overflow-wrap: anywhere; }
+  .custom-puzzles h1 { font-size: 28px; }
+  .custom-summary img { max-width: 72px; max-height: 72px; }
+}
+
+/* Material and time share a single readout in the player's bar. */
+.play-layout .player-bar { container-type: inline-size; }
+.game-stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 2px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 18px;
+  line-height: 1;
+}
+.game-stats > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 14px;
+}
+.game-stats > span + span { position: relative; }
+.game-stats > span + span::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 2px;
+  background: var(--line-strong);
+}
+.game-stats svg {
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.game-unit { font-weight: 800; text-transform: uppercase; font-size: .8em; letter-spacing: .04em; }
+.game-clock { min-width: 7em; color: var(--muted); }
+.game-clock svg { padding: 0; border: none; }
+.game-clock[data-active="true"] { color: var(--sun-text); }
+.game-clock[data-active="true"] svg { background: var(--sun-tint); }
+@container (width < 490px) {
+  .game-stats:has(.game-clock) .game-unit { display: none; }
+  .game-stats { font-size: 15px; }
+  .game-stats > span { gap: 4px; padding: 4px 8px; }
+  .game-stats svg { width: 20px; height: 20px; }
+  .game-stats .game-clock { min-width: 5.7em; }
+}
+@container (width < 320px) {
+  .pb-identity:only-child { flex-direction: column; gap: 0; line-height: 1.15; }
+  .pb-identity:only-child > span { max-width: 100%; }
+  .game-stats { font-size: 14px; }
+  .game-stats > span { gap: 3px; padding-inline: 4px; }
+  .game-stats .game-clock { min-width: 5.3em; }
+}
+
+/* ---------- Loading screens & Stockfish indicator ---------- */
+@keyframes tico-tick {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(3deg); }
+}
+@keyframes piece-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes progress-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(310%); }
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes loading-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.tico-tick { animation: tico-tick 1.6s ease-in-out infinite; transform-origin: 50% 80%; }
+.piece-float { animation: piece-float 2.2s ease-in-out infinite; }
+.piece-float-alt { animation: piece-float 2.2s ease-in-out 0.9s infinite; }
+.progress-indeterminate { position: relative; overflow: hidden; }
+.progress-indeterminate > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  animation: progress-slide 1.35s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+.skeleton-pulse { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+.loading-delay { opacity: 0; animation: loading-reveal 240ms ease 140ms both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tico-tick, .piece-float, .piece-float-alt, .skeleton-pulse { animation: none; }
+  .progress-indeterminate > span { animation: none; width: 45%; left: 27.5%; }
+  .loading-delay { opacity: 1; animation: none; }
+}

@@ -1,15 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-<defs><clipPath id="c"><circle cx="60" cy="60" r="60"/></clipPath></defs>
-<g clip-path="url(#c)"><rect width="120" height="120" fill="#FFD6DE"/>
-<ellipse cx="60" cy="120" rx="44" ry="26" fill="#4A4652"/>
-<path d="M28 52 L30 20 L52 38 Z M92 52 L90 20 L68 38 Z" fill="#5E5A66"/>
-<path d="M33 40 L34 27 L45 37 Z M87 40 L86 27 L75 37 Z" fill="#FF9DB0"/>
-<circle cx="60" cy="68" r="34" fill="#5E5A66"/>
-<ellipse cx="60" cy="84" rx="16" ry="11" fill="#7A7683"/>
-<ellipse cx="74" cy="27" rx="26" ry="9" fill="#D9472D" transform="rotate(-14 74 27)"/>
-<circle cx="88" cy="20" r="3.5" fill="#D9472D"/>
-<ellipse cx="46" cy="64" rx="7" ry="8" fill="#F6B93B"/><ellipse cx="74" cy="64" rx="7" ry="8" fill="#F6B93B"/>
-<ellipse cx="46" cy="64" rx="2.4" ry="6" fill="#221C18"/><ellipse cx="74" cy="64" rx="2.4" ry="6" fill="#221C18"/>
-<path d="M56 77 H64 L60 82 Z" fill="#FF9DB0"/>
-<path d="M60 82 Q56 88 52 86 M60 82 Q64 88 68 86" fill="none" stroke="#2A2730" stroke-width="2" stroke-linecap="round"/>
-<path d="M38 80 H24 M38 85 L25 90 M82 80 H96 M82 85 L95 90" stroke="#C9C4D2" stroke-width="1.6" stroke-linecap="round"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" role="img" aria-label="Rosa the Cat">
+<title>Rosa the Cat</title>
+<defs><clipPath id="Rosa"><circle cx="210" cy="210" r="210"/></clipPath></defs>
+<g clip-path="url(#Rosa)" stroke="#221C18" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#FFC0D3" stroke="none" d="M0 0H420V420H0Z"/>
+<path fill="#695E69" d="M82 453 Q95 328 229 328 Q334 340 354 454Z"/>
+<g transform="rotate(-10 210 228)"><path fill="#695E69" d="M60 217 Q57 113 108 56 L171 119 Q232 96 272 115 L341 74 Q378 120 362 212 C400 300 324 358 217 358 C98 358 20 309 60 217Z"/>
+<path fill="#F4899B" stroke="none" d="M94 164 Q99 122 113 101 L145 138 Q117 144 94 164 M310 131 L334 104 L343 169Z"/>
+<path fill="#E5553B" stroke-width="10" d="M172 128 C157 102 189 77 225 68 L220 47 Q228 39 242 42 L247 61 C293 49 363 58 369 90 C379 151 202 178 172 128Z"/>
+<path fill="#BD3829" stroke="none" d="M186 134 Q283 147 364 87 C372 130 250 170 186 134"/>
+<path fill="none" stroke-width="10" d="M141 179 Q165 166 202 187 M275 188 Q299 164 324 178"/>
+<path fill="#FFCB3F" stroke-width="8" d="M114 217 Q167 224 222 222 C209 282 131 275 114 217Z"/>
+<path fill="#FFCB3F" stroke-width="8" d="M271 222 Q312 224 348 213 C352 267 285 277 271 222Z"/>
+<path fill="#221C18" stroke="none" d="M183 224 H221 Q216 258 199 253 Q184 248 183 224 M315 220 L345 215 Q348 250 331 247 Q317 245 315 220"/>
+<path fill="none" stroke-width="10" d="M100 211 Q116 224 222 222 M271 222 Q347 224 357 206"/>
+<ellipse cx="174" cy="290" rx="19" ry="13" fill="#FF969B" stroke="none"/>
+<ellipse cx="320" cy="281" rx="16" ry="12" fill="#FF969B" stroke="none"/>
+<path fill="#FF969B" stroke-width="7" d="M231 268 Q246 263 260 268 Q259 280 246 286Z"/>
+<path fill="none" stroke-width="8" d="M246 284 V293 Q226 314 208 291 M246 293 Q265 310 279 288"/>
+<path fill="none" stroke-width="8" d="M71 267 Q94 262 111 266 M73 289 L110 284 M93 313 L119 300 M345 260 L385 262 M344 278 L383 288 M339 295 L364 311"/>
+</g>
+</g></svg>

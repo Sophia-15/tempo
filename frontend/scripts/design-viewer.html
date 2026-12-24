@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempo · Page reference</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e8e4de;color:#221c18;font:600 15px system-ui}
+header{position:sticky;top:0;background:white;border-bottom:1px solid #d8d2cb;padding:12px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+strong{font-size:19px;margin-right:auto;letter-spacing:-.5px}
+select,button{font:inherit;background:#fbf7f1;color:inherit;padding:8px 12px;border:1px solid #eadfcf;border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#221c18}
+main{overflow:auto;height:0;flex:1;padding:16px}
+body{height:100dvh;display:flex;flex-direction:column}
+img{display:block;margin:auto;max-width:100%;box-shadow:0 3px 14px #221c181a}
+.native{max-width:none}
+@media(max-width:660px){strong{display:none}header{padding:8px;gap:5px}select,button{padding:7px;font-size:13px}main{padding:0}}
+</style>
+<header>
+<strong>Tempo · Page reference</strong>
+<select id="screen" aria-label="Page"></select>
+<select id="device" aria-label="Viewport"><option>Desktop · 1440</option><option>Mobile · 390</option></select>
+<button aria-pressed="false">Actual size</button>
+</header>
+<main><img alt=""></main>
+<script>
+const screens = /*SCREENS*/;
+const captures = /*CAPTURES*/;
+const menu = document.querySelector('#screen'), viewport = document.querySelector('#device');
+const image = document.querySelector('img'), zoom = document.querySelector('button');
+screens.forEach(([name],i)=>menu.add(new Option(name,i)));
+menu.selectedIndex = 1;
+viewport.selectedIndex = innerWidth < 660 ? 1 : 0;
+function render(){
+  const i = menu.selectedIndex;
+  image.alt = screens[i].join(' · ');
+  image.src = 'data:image/png;base64,' + captures[viewport.selectedIndex][i];
+  document.querySelector('main').scrollTo(0,0);
+}
+menu.onchange = viewport.onchange = render;
+zoom.onclick = () => zoom.setAttribute('aria-pressed',image.classList.toggle('native'));
+render();
+</script>
+</html>

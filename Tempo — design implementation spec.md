@@ -1,5 +1,48 @@
 # Tempo — design implementation spec
 
+24 December 2026
+
+Open [the page reference](tempo-assets/Chess%20site%20design.html) and choose a screen and viewport. **Actual size** displays the capture at one CSS pixel per image pixel. The viewer works offline. Its controls change the reference image. To play, train or test interactions, open the React app.
+
+The reference follows the current English interface in the Light theme with the Wood board. Desktop uses a 1440 × 1000 viewport and mobile uses 390 × 844. Full-page captures extend below the fold. Names, games, puzzle selections and profile statistics are examples. For other states, use the live components in `frontend/src`.
+
+## Page inventory
+
+| Area | Routes and captured states |
+| --- | --- |
+| Entry | Welcome and Home at `/` |
+| Play | Setup and active game at `/play`, opponent roster at `/characters` |
+| Review | Game list at `/review`, summary and move review at `/review/:gameId` |
+| Puzzles | Hub at `/puzzles` and daily, rated, rush, custom and own modes |
+| Learn | `/learn/openings`, `/learn/tactics`, `/learn/endgames`, `/learn/analysis` |
+| Player | `/progress`, `/settings`, `/players`, `/u/:username` |
+
+## Layout and components
+
+The app uses Vite, React, TypeScript, React Router and Tailwind. Shared controls live in `components/ui.tsx`. Use `styles/tokens.css` for colors and typography, `styles/app.css` for layout and component rules, and `styles/comic.css` for Comic overrides.
+
+| Element | Default appearance |
+| --- | --- |
+| Shell | At 900 px and above, a sticky 240 px sidebar and 48 px vertical, 56 px horizontal page padding. Below 900 px, a menu button and 24 px vertical, 16 px horizontal padding. The standard page caps at 1176 px. |
+| Typography | Figtree 600 at 17 px and 1.45 line height for body copy. Bricolage Grotesque 800 for headings, 36–48 px for page titles and 26 px for secondary headings. DM Mono for monospaced text. Ratings use tabular Figtree digits. |
+| Surfaces | Paper #F6F0E6, ink #221C18, white cards, border #EADFCF. The corner scale runs 4, 6, 8 and 12 px. Standard cards have 24 px padding, a 2 px border and 12 px corners. |
+| Actions | Primary buttons have a 60 px minimum height, 10 px corners and a 6 px bottom shadow. Small primary and secondary buttons are at least 52 px tall. Option buttons use 8 px corners and a 48 px minimum height. Compact board layouts override these sizes. |
+| Board | The square grid uses 4 px corners by default. Pieces fill the square. Board layouts can extend to the edges on mobile. The default light and dark squares are #F1DFC0 and #B98A5E. |
+| Speech | Bubbles have 14 px vertical and 18 px horizontal padding. The upper left corner is 2 px and the other corners are 12 px. |
+
+Settings offer System, Light, Dark, Midnight and Comic, with independent Wood, Green, Ocean, Slate, Lilac, Coral and Comic boards. The interface supports English and Portuguese.
+
+## Artwork and regeneration
+
+The kit includes the app’s CSS source files in `tempo-assets/styles` for inspection alongside the captures. It contains nine 420 × 420 portraits, six Tico SVGs and twelve 512 × 512 Pares pieces. The static pieces combine the HD bodies with resting faces. Use `PieceArt` in the app for blinking, reactions and the option to hide faces. The original artwork lives in `frontend/public` and face geometry in `frontend/src/lib/pieceFace.ts`.
+
+With Node 22.18+ and frontend dependencies installed, run `npx playwright install chromium` in `frontend`. Start the local API and Vite with `make dev-back` and `make dev-front` in separate terminals. From the repository root run `node frontend/scripts/build-design.mjs`. The script uses fresh browser contexts, a local example game and sample API responses. The original root HTML stays intact.
+
+<details>
+<summary>Archived December 11 planning brief · superseded by the current reference above</summary>
+
+# Tempo — design implementation spec
+
 Dec 11, 2026 · @sophia
 
 ## How to use this spec
@@ -407,3 +450,5 @@ Ask Claude for one milestone at a time and check it in the browser before moving
 - [ ] **10. Progress and polish.** Streak, awards, Progress page with chart, mobile layout, keyboard play, reduced motion, empty states with Tico. *Done when:* everything works on a phone.
 
 **Prompt to start each milestone:** "Read the Tempo implementation spec. Build milestone {n} only, following the tokens, components and screen descriptions exactly. Tell me what to check when you're done."
+
+</details>
