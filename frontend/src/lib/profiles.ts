@@ -12,7 +12,7 @@ export interface PublicProfile extends ProfileSummary {
   memberSince: string; isMe: boolean;
   ratings: { rapid: PublicRating; puzzle: PublicRating } | null;
   games: { wins: number; draws: number; losses: number } | null;
-  puzzles: { solved: number; points: number } | null;
+  puzzles: { solved: number } | null;
   streak: { current: number; best: number } | null;
   awards: Record<string, string> | null;
 }

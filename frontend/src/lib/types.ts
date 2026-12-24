@@ -10,9 +10,8 @@ export interface Player {
   id: string; name: string; createdAt: string;
   rapid: Rating; puzzle: Rating;
   streak: { current: number; best: number; lastDay: string; freezeWeek?: string; days?: string[] };
-  puzzlePoints: number;
-  /** Highest rated puzzle ever solved (for the +50 bonus) and season count. */
-  puzzleBest?: number; season?: number;
+  /** Highest rated puzzle ever solved. */
+  puzzleBest?: number;
   rushBest?: Record<string, number>;
   settings: { difficulty: Difficulty; sound: boolean };
 }
@@ -68,7 +67,7 @@ export interface OwnPuzzle extends Puzzle {
 export interface PuzzleAttempt {
   id?: number;
   puzzleId: string; mode: 'rated' | 'daily' | 'rush' | 'custom';
-  solved: boolean; usedHint: boolean; seconds: number; ratingDelta: number; points: number; at: string;
+  solved: boolean; usedHint: boolean; seconds: number; ratingDelta: number; at: string;
   themes?: string[]; rating?: number;
 }
 

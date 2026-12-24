@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon, Puzzle } from 'lucide-react';
-import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare } from '../components/Board';
+import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
 import EvalGraph from '../components/EvalGraph';
@@ -132,7 +132,6 @@ function GameReview({ gameId }: { gameId: string }) {
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const { drawing, pencil } = useBoardDrawing(() => setPlaying(false));
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
   const engineStatus = useEngineStatus(engine);
 
@@ -279,13 +278,12 @@ function GameReview({ gameId }: { gameId: string }) {
         </Chip>} />
       <div className="board-row flex gap-3">
         <EvalBar cp={curEval} orientation={orientation} />
-        <Board drawing={drawing} fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
+        <Board fen={boardFen} orientation={orientation} lastMove={lm} mate={mate} stalemate={stalemate} check={mate ? null : checkSquare(boardFen)}
           lastMoveRating={cur && !showBest ? cur.rating : null}
           arrows={cur && showBest ? [{ from: cur.bestUci.slice(0, 2), to: cur.bestUci.slice(2, 4), color: 'var(--arrow-best)' }] : []} />
       </div>
       <PlayerBar avatar={!game.imported || game.imported.source === 'chesscom' || game.imported.source === 'lichess' ? userAvatar : undefined} name={me.name} rating={me.rating ?? '—'}
         right={<>
-          {pencil}
           <span title={resultChip} className={`num text-[14px] px-3 py-1.5 rounded-[6px] ${isStalemate ? '' : 'bg-ink text-on-ink'}`}
             style={isStalemate ? { background: 'var(--sun)', color: '#221C18' } : undefined}>
             <span className="hidden sm:inline">{resultChip}</span>

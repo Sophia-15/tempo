@@ -69,7 +69,6 @@ type Games struct {
 
 type Puzzles struct {
 	Solved int `json:"solved"`
-	Points int `json:"points"`
 }
 
 type Streak struct {
@@ -206,14 +205,13 @@ func (s *Store) Get(ctx context.Context, viewerID, username string) (*Public, er
 	var userID, name, avatar, tz, stored string
 	var show Visibility
 	var ratings Ratings
-	var points int
 	var st chess.StreakState
 	out := &Public{}
 
 	err := s.db.Reader.QueryRowContext(ctx,
 		`SELECT u.id, u.display_name, u.avatar_url, u.timezone, u.created_at, pub.username,
 		        pub.show_photo, pub.show_ratings, pub.show_games, pub.show_puzzles, pub.show_streak, pub.show_awards,
-		        pp.rapid_rating, pp.rapid_rd, pp.rapid_best, pp.puzzle_rating, pp.puzzle_rd, pp.puzzle_best, pp.puzzle_points,
+		        pp.rapid_rating, pp.rapid_rd, pp.rapid_best, pp.puzzle_rating, pp.puzzle_rd, pp.puzzle_best,
 		        pp.streak_current, pp.streak_best, pp.streak_last_day, pp.streak_freeze_week
 		 FROM public_profiles pub
 		 JOIN users u ON u.id = pub.user_id
@@ -222,7 +220,7 @@ func (s *Store) Get(ctx context.Context, viewerID, username string) (*Public, er
 	).Scan(&userID, &name, &avatar, &tz, &out.MemberSince, &stored,
 		&show.Photo, &show.Ratings, &show.Games, &show.Puzzles, &show.Streak, &show.Awards,
 		&ratings.Rapid.Value, &ratings.Rapid.RD, &ratings.Rapid.Best,
-		&ratings.Puzzle.Value, &ratings.Puzzle.RD, &ratings.Puzzle.Best, &points,
+		&ratings.Puzzle.Value, &ratings.Puzzle.RD, &ratings.Puzzle.Best,
 		&st.Current, &st.Best, &st.LastDay, &st.FreezeWeek)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -253,7 +251,7 @@ func (s *Store) Get(ctx context.Context, viewerID, username string) (*Public, er
 		out.Games = g
 	}
 	if show.Puzzles {
-		p := &Puzzles{Points: points}
+		p := &Puzzles{}
 		if err := s.db.Reader.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM puzzle_attempts WHERE user_id = ? AND solved = 1`, userID,
 		).Scan(&p.Solved); err != nil {

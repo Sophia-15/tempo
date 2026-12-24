@@ -2,20 +2,21 @@ import { useEffect, useId, useRef } from 'react';
 import { holdMs, mountOtto, ottoLevel, reducedMotion, type LandingCue, type OttoPose } from '../lib/reactions';
 
 /**
- * Otto's portrait for the puzzle coach bubble. Still at rest; when `cue` changes he reacts:
+ * Otto the puzzle coach: a round portrait, or with `peek` just his head and shoulders, cut flat at the
+ * bottom so he looks over the edge of whatever is below. Still at rest; when `cue` changes he reacts:
  * a nod and wave for a right move, a long two-wing cheer for the solving move, a wince and
  * a tear for a wrong one. Drawn once; each frame only moves his parts (no React render).
  */
-export default function OttoCoach({ cue, size = 52, alt }: { cue?: LandingCue | null; size?: number; alt: string }) {
+export default function OttoCoach({ cue, size = 52, alt, peek = false }: { cue?: LandingCue | null; size?: number; alt: string; peek?: boolean }) {
   const ref = useRef<SVGSVGElement>(null);
   const pose = useRef<OttoPose | null>(null);
   const mask = `otto${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   useEffect(() => {
     if (!ref.current) return;
-    pose.current = mountOtto(ref.current, mask);
+    pose.current = mountOtto(ref.current, mask, peek);
     pose.current(0, 0, 0, false, 0, true);
-  }, [mask]);
+  }, [mask, peek]);
 
   useEffect(() => {
     const set = pose.current;
@@ -38,7 +39,7 @@ export default function OttoCoach({ cue, size = 52, alt }: { cue?: LandingCue | 
   }, [cue?.n]);
 
   return (
-    <svg ref={ref} viewBox="-12 -12 444 444" role="img" aria-label={alt} className="shrink-0 block"
-      style={{ width: size, height: size, overflow: 'visible' }} />
+    <svg ref={ref} viewBox={peek ? '50 40 320 320' : '-12 -12 444 444'} role="img" aria-label={alt} className="shrink-0 block"
+      style={{ width: size, height: size, overflow: 'visible', clipPath: peek ? 'inset(-60px -60px 0)' : undefined }} />
   );
 }

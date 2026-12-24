@@ -145,6 +145,37 @@
 /* ---------- Board ---------- */
 .board-wrap { container-type: inline-size; width: 100%; position: relative; }
 /* Puzzle reaction on the landing square. Outside .board, so its ring is not cut off by the board's edge. */
+/* Solved puzzle: a tag over the square of the last move. Sized by the board. */
+.solved-tag { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 7; container-type: inline-size; }
+.pop-tile { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--good) 55%, transparent); animation: pop-tile 850ms ease both; }
+.pop-tag { position: absolute; bottom: 84%; left: 50%; translate: -50% 0; white-space: nowrap; padding: .25em .6em; border-radius: 5px; background: var(--card); color: var(--ink); font-weight: 800; font-size: max(11px, 19cqw); line-height: 1.2; box-shadow: 0 1px 4px var(--shadow); }
+.pop-tag.left { left: 0; translate: 0 0; }
+.pop-tag.right { left: auto; right: 0; translate: 0 0; }
+.pop-tag.below { bottom: auto; top: 84%; }
+.pop-check { position: absolute; right: -14%; top: -14%; width: 38%; aspect-ratio: 1; border-radius: 50%; background: var(--good); animation: pop-in 160ms ease both; }
+.pop-check svg { display: block; width: 100%; height: 100%; }
+/* The puzzle headline, with Otto looking over the edge of what is below it. Same height from start to finish. */
+.puzzle-coach { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-height: 104px; margin-bottom: -20px; }
+/* Clear of the button's rounded corner: his wings reach about 10px past his box. */
+.puzzle-coach > svg { margin-right: 24px; }
+.coach-words { flex: 1; min-width: 0; align-self: center; }
+.coach-title { font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.coach-title.good { color: var(--good-text); }
+.coach-title.bad { color: var(--bad-text); }
+.coach-line { margin-top: 5px; font-size: 15px; font-weight: 500; line-height: 1.35; color: var(--ink-2); }
+.coach-swap { animation: coach-swap 200ms ease-out both; }
+.puzzle-stats { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.stat { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; text-align: left; }
+.stat:first-child { min-width: 88px; }
+.stat-label { font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--muted); }
+.stat-value { display: flex; align-items: baseline; gap: 6px; font-size: 20px; line-height: 1.4; color: var(--ink); }
+.rating-change { font-size: 14px; color: var(--muted); animation: coach-swap 200ms ease-out both; }
+@keyframes pop-tile { 0% { opacity: 0; transform: scale(.7); } 14% { opacity: 1; transform: scale(1.06); } 22%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.85); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.4); } }
+@keyframes coach-swap { from { opacity: 0; transform: translateY(8px); } }
+/* Narrow desktop panels: the headline stays on one line beside Otto. */
+@media (min-width: 1100px) and (max-width: 1279px) { .coach-title { font-size: 23px; } }
+@media (prefers-reduced-motion: reduce) { .pop-tile, .pop-check, .coach-swap, .rating-change { animation: none; } }
 .landing-fx { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 6; }
 .board {
   position: relative; width: 100%; aspect-ratio: 1; display: grid;
@@ -152,8 +183,7 @@
   border-radius: var(--r-xs); overflow: hidden; user-select: none;
   box-shadow: 0 1cqw 3cqw var(--shadow);
 }
-.board.interactive, .board.drawing { touch-action: none; }
-.board.drawing { -webkit-touch-callout: none; }
+.board.interactive { touch-action: none; }
 .sq .painted-square { position: absolute; inset: 0; background: var(--bad); opacity: .62; pointer-events: none; }
 .sq { position: relative; }
 .sq.light { background: var(--sq-light); }
@@ -389,30 +419,19 @@
     padding-bottom: 12px;
   }
   .board-layout:has(.puzzle-action) .board-col { align-self: center; order: -2; }
+  /* The shake reaches past the screen edge; without this a scrollbar flashes and shrinks the board. */
+  .board-layout:has(.puzzle-action) { overflow-x: clip; }
   .board-panel:has(.puzzle-action),
-  .board-panel > .card:has(.puzzle-action),
-  .board-panel .puzzle-result { display: contents; }
-  .board-panel > .card:has(.puzzle-action) > :not(.puzzle-result),
-  .board-panel .puzzle-result > * { margin-inline: 14px; }
-  .board-panel .puzzle-coach:has(~ .puzzle-result) { display: none; }
-  .board-panel:has(.puzzle-action) :is(.puzzle-coach, .puzzle-outcome) {
-    order: -3;
-    align-items: center;
-    min-height: 48px;
-  }
+  .board-panel > .card:has(.puzzle-action) { display: contents; }
+  .board-panel > .card:has(.puzzle-action) > * { margin-inline: 14px; }
+  .board-panel:has(.puzzle-action) .puzzle-coach { order: -3; min-height: 92px; margin-bottom: -10px; }
   .board-panel:has(.puzzle-action) .puzzle-nav { justify-content: space-between; }
   .board-panel .own-nav details { margin-inline: auto; }
-  .board-panel:has(.puzzle-action) :is(.puzzle-coach, .puzzle-outcome) { gap: 8px; }
-  .puzzle-coach > :first-child, .puzzle-outcome > img { width: 36px !important; height: 36px !important; }
-  .puzzle-coach .bubble {
-    flex: 0 1 auto;
-    border-radius: 3px 10px 10px 10px;
-    padding: 5px 10px;
-    font-size: clamp(15px, 4.1vw, 16px);
-    font-weight: 800;
-    line-height: 1.18;
-  }
+  .puzzle-coach > svg { margin-right: 0; }
+  .coach-title { font-size: clamp(26px, 8vw, 34px); }
+  .coach-line { margin-top: 3px; font-size: clamp(14px, 4.1vw, 17px); }
   .board-panel .puzzle-action { order: -1; min-height: 48px; margin-top: 4px; }
+  .board-panel .puzzle-action > * { min-height: 48px; }
   .play-chat { height: 150px; }
   .play-moves { height: 96px; }
   .play-head { gap: 8px; }

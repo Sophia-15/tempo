@@ -36,24 +36,20 @@ type AttemptRecord struct {
 	UsedHint    bool     `json:"usedHint"`
 	Seconds     int      `json:"seconds"`
 	RatingDelta int      `json:"ratingDelta"`
-	Points      int      `json:"points"`
 	At          string   `json:"at"`
 	Themes      []string `json:"themes"`
 	Rating      int      `json:"rating"`
 }
 
 type AttemptResult struct {
-	Attempt      AttemptRecord     `json:"attempt"`
-	RatingDelta  int               `json:"ratingDelta"`
-	PuzzleValue  int               `json:"puzzleValue"`
-	PuzzleRD     float64           `json:"puzzleRd"`
-	PuzzleVol    float64           `json:"puzzleVol"`
-	PuzzleBest   int               `json:"puzzleBest"`
-	HardestBest  *int              `json:"hardestBest,omitempty"`
-	PuzzlePoints int               `json:"puzzlePoints"`
-	Points       int               `json:"points"`
-	Parts        []chess.PointPart `json:"parts"`
-	FreshAwards  []string          `json:"freshAwards"`
+	Attempt     AttemptRecord `json:"attempt"`
+	RatingDelta int           `json:"ratingDelta"`
+	PuzzleValue int           `json:"puzzleValue"`
+	PuzzleRD    float64       `json:"puzzleRd"`
+	PuzzleVol   float64       `json:"puzzleVol"`
+	PuzzleBest  int           `json:"puzzleBest"`
+	HardestBest *int          `json:"hardestBest,omitempty"`
+	FreshAwards []string      `json:"freshAwards"`
 }
 
 type ThemeStat struct {
@@ -63,7 +59,7 @@ type ThemeStat struct {
 	Pct    int    `json:"pct"`
 }
 
-// RecordAttempt validates the puzzle against the catalog, computes Glicko-2 + XP + streak + awards atomically.
+// RecordAttempt validates the puzzle against the catalog, computes Glicko-2 + streak + awards atomically.
 func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in AttemptInput) (*AttemptResult, error) {
 	switch in.Mode {
 	case "rated", "daily", "rush", "custom", "opening":
@@ -101,88 +97,24 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 		_ = json.Unmarshal([]byte(movesRaw), &moves)
 		_ = json.Unmarshal([]byte(themesRaw), &themes)
 
-		var tz string
-		if err := tx.QueryRowContext(ctx, `SELECT timezone FROM users WHERE id = ?`, userID).Scan(&tz); err != nil {
-			tz = "UTC"
-		}
-		localNow := chess.LocalNow(tz, now)
-		todayPrefix := chess.DayKey(localNow)
-
 		var puz chess.RatingState
 		var puzUpdatedRaw string
-		var puzzlePoints int
 		var hardest sql.NullInt64
-		var difficulty string
 
 		if err := tx.QueryRowContext(ctx,
 			`SELECT pp.puzzle_rating, pp.puzzle_rd, pp.puzzle_vol, pp.puzzle_best, pp.puzzle_updated_at,
-			        pp.puzzle_points, pp.puzzle_hardest_solved, up.difficulty
+			        pp.puzzle_hardest_solved
 			 FROM player_profiles pp
-			 JOIN user_preferences up ON up.user_id = pp.user_id
 			 WHERE pp.user_id = ?`,
 			userID,
-		).Scan(&puz.Value, &puz.RD, &puz.Vol, &puz.Best, &puzUpdatedRaw, &puzzlePoints, &hardest, &difficulty); err != nil {
+		).Scan(&puz.Value, &puz.RD, &puz.Vol, &puz.Best, &puzUpdatedRaw, &hardest); err != nil {
 			return err
 		}
 		if parsed, err := time.Parse(time.RFC3339, puzUpdatedRaw); err == nil {
 			puz.UpdatedAt = parsed
 		}
 
-		// Compute solvedToday, totalSolved, and consecutive clean streak (inARow).
-		var solvedToday, totalSolved int
-		_ = tx.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM puzzle_attempts WHERE user_id = ? AND solved = 1 AND substr(created_at, 1, 10) = ?`,
-			userID, todayPrefix,
-		).Scan(&solvedToday)
-		_ = tx.QueryRowContext(ctx,
-			`SELECT COUNT(*) FROM puzzle_attempts WHERE user_id = ? AND solved = 1`,
-			userID,
-		).Scan(&totalSolved)
-		if in.Solved {
-			solvedToday++
-			totalSolved++
-		}
-
-		inARow := 0
-		if in.Solved {
-			inARow = 1
-			prevRows, err := tx.QueryContext(ctx,
-				`SELECT solved, used_hint FROM puzzle_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 10`,
-				userID,
-			)
-			if err == nil {
-				for prevRows.Next() {
-					var sFlag, hFlag int
-					if prevRows.Scan(&sFlag, &hFlag) == nil && sFlag == 1 && hFlag == 0 {
-						inARow++
-					} else {
-						break
-					}
-				}
-				prevRows.Close()
-			}
-		}
-
-		newHardest := in.Solved && !in.UsedHint && hardest.Valid && puzRating > int(hardest.Int64)
 		raisesBest := in.Solved && !in.UsedHint && (!hardest.Valid || puzRating > int(hardest.Int64))
-
-		diff := "standard"
-		if in.Mode == "rated" {
-			diff = difficulty
-		}
-		tierPos := chess.ComputeTierPosition(puzzlePoints)
-		pts, parts := chess.ComputePuzzlePoints(chess.PointsInput{
-			Difficulty:   diff,
-			Tier:         tierPos.Tier,
-			Solved:       in.Solved,
-			UsedHint:     in.UsedHint,
-			CorrectMoves: in.CorrectMoves,
-			SolvedToday:  solvedToday,
-			InARow:       inARow,
-			NewHardest:   newHardest,
-			TotalSolved:  totalSolved,
-			Seconds:      in.Seconds,
-		})
 
 		ratingDelta := 0
 		if in.Mode == "rated" {
@@ -202,7 +134,6 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 			}
 		}
 
-		puzzlePoints += pts
 		var newHardestVal any
 		var hardestPtr *int
 		if raisesBest {
@@ -218,9 +149,9 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE player_profiles
 			 SET puzzle_rating = ?, puzzle_rd = ?, puzzle_vol = ?, puzzle_best = ?, puzzle_updated_at = ?,
-			     puzzle_points = ?, puzzle_hardest_solved = ?, updated_at = ?
+			     puzzle_hardest_solved = ?, updated_at = ?
 			 WHERE user_id = ?`,
-			puz.Value, puz.RD, puz.Vol, puz.Best, puzUpdatedRaw, puzzlePoints, newHardestVal, nowStr, userID,
+			puz.Value, puz.RD, puz.Vol, puz.Best, puzUpdatedRaw, newHardestVal, nowStr, userID,
 		); err != nil {
 			return err
 		}
@@ -232,10 +163,10 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO puzzle_attempts (
 				user_id, puzzle_id, mode, solved, used_hint, missed, seconds, correct_moves,
-				rating_delta, points, puzzle_rating, themes_json, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				rating_delta, puzzle_rating, themes_json, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, puzzleID, storedMode, boolInt(in.Solved), boolInt(in.UsedHint), boolInt(in.Missed),
-			in.Seconds, in.CorrectMoves, ratingDelta, pts, puzRating, themesRaw, nowStr,
+			in.Seconds, in.CorrectMoves, ratingDelta, puzRating, themesRaw, nowStr,
 		)
 		if err != nil {
 			return err
@@ -274,21 +205,17 @@ func (s *Store) RecordAttempt(ctx context.Context, userID, puzzleID string, in A
 				UsedHint:    in.UsedHint,
 				Seconds:     in.Seconds,
 				RatingDelta: ratingDelta,
-				Points:      pts,
 				At:          nowStr,
 				Themes:      themes,
 				Rating:      puzRating,
 			},
-			RatingDelta:  ratingDelta,
-			PuzzleValue:  puz.Value,
-			PuzzleRD:     puz.RD,
-			PuzzleVol:    puz.Vol,
-			PuzzleBest:   puz.Best,
-			HardestBest:  hardestPtr,
-			PuzzlePoints: puzzlePoints,
-			Points:       pts,
-			Parts:        parts,
-			FreshAwards:  fresh,
+			RatingDelta: ratingDelta,
+			PuzzleValue: puz.Value,
+			PuzzleRD:    puz.RD,
+			PuzzleVol:   puz.Vol,
+			PuzzleBest:  puz.Best,
+			HardestBest: hardestPtr,
+			FreshAwards: fresh,
 		}
 		return nil
 	})

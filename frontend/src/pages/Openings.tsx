@@ -7,7 +7,7 @@ import { explainMove, explainShort } from '../lib/explainMove';
 import { BookOpen, ChevronLeft, ChevronRight, Plus, Puzzle as PuzzleIcon, Search } from 'lucide-react';
 import Select from '../components/Select';
 import { useWidePage } from '../components/useWidePage';
-import Board, { useBoardDrawing, type BoardMove } from '../components/Board';
+import Board, { type BoardMove } from '../components/Board';
 import { Layout } from './Play';
 import { CoachBubble, EvalChip, Modal, Pill, PrimaryButton, ProgressBar, SecondaryButton, SideChip, Tico } from '../components/ui';
 import { EngineLoader, LoadingScreen, useEngineStatus } from '../components/Loading';
@@ -279,7 +279,6 @@ function Detail({ rep, companion, group, onPickVariant, onPickTrack }: {
 }) {
   const srs = useStore((s) => s.srs);
   const [tier, setTier] = useTier(rep.id);
-  const { drawing, pencil } = useBoardDrawing();
   const [view, setView] = useState<View>({ kind: 'detail' });
   const [sel, setSel] = useState<string | null>(null);
   const expandedLine = useRef<HTMLDivElement>(null);
@@ -307,9 +306,8 @@ function Detail({ rep, companion, group, onPickVariant, onPickTrack }: {
         <BackLink to="/learn/openings" label={t.nav.openings} />
         <h1 className="h2 min-w-0 break-words">{heading}</h1>
         <span className="shrink-0" title={t.openings.playAs(sideName)}><SideChip side={rep.side} /></span>
-        {pencil}
       </header>
-      <Board drawing={drawing} fen={fenAfter(selLine ? selLine.moves : rep.key)} orientation={orientation} label={t.a11y.keyPosition(heading)} />
+      <Board fen={fenAfter(selLine ? selLine.moves : rep.key)} orientation={orientation} label={t.a11y.keyPosition(heading)} />
       <div className="opening-panel">
         <div className="opening-setup card">
           {multi && (

@@ -21,9 +21,7 @@ interface BootstrapResponse {
     rapid: Rating;
     puzzle: Rating;
     streak: Player['streak'];
-    puzzlePoints: number;
     puzzleBest?: number;
-    season: number;
     rushBest?: Record<string, number>;
   };
   preferences: {
@@ -67,7 +65,7 @@ interface State {
   importGames: (gs: Game[]) => Promise<void>;
   updateGame: (g: Game) => Promise<void>;
   recordAttempt: (a: PuzzleAttempt, opts: { ratingFn?: (p: Player) => Player; mode?: string; missed?: boolean; hintAfterMiss?: boolean; correctMoves?: number }) => Promise<void>;
-  /** Practice on a puzzle from the player's own games: no rating or points, but it counts for the streak. */
+  /** Practice on a puzzle from the player's own games: no rating, but it counts for the streak. */
   recordOwnPuzzle: (p: OwnPuzzle, r: { solved: boolean; usedHint: boolean }) => Promise<void>;
   recordLesson: (courseId: string, page: number, done: boolean) => void;
   setSrs: (lineId: string, card: Card, grade?: Grade) => void;
@@ -84,7 +82,6 @@ function defaultPlayer(): Player {
     rapid: newRating(800),
     puzzle: newRating(1000),
     streak: { current: 0, best: 0, lastDay: '' },
-    puzzlePoints: 0,
     settings: { difficulty: 'standard', sound: true },
   };
 }
@@ -203,9 +200,7 @@ export const useStore = create<State>((set, get) => {
             : [{ date: boot.profile.createdAt, value: boot.profile.puzzle.value }],
         },
         streak: boot.profile.streak,
-        puzzlePoints: boot.profile.puzzlePoints,
         puzzleBest: boot.profile.puzzleBest,
-        season: boot.profile.season,
         rushBest: boot.profile.rushBest ?? {},
         settings: {
           difficulty: boot.preferences.difficulty,
@@ -220,7 +215,6 @@ export const useStore = create<State>((set, get) => {
         usedHint: false,
         seconds: 0,
         ratingDelta: 0,
-        points: 0,
         at: new Date().toISOString(),
       }));
       set({
@@ -343,7 +337,6 @@ export const useStore = create<State>((set, get) => {
           puzzleVol: number;
           puzzleBest: number;
           hardestBest?: number;
-          puzzlePoints: number;
           freshAwards: string[];
         }>(`/puzzles/${encodeURIComponent(a.puzzleId)}/attempts`, {
           method: 'POST',
@@ -383,7 +376,6 @@ export const useStore = create<State>((set, get) => {
           player: {
             ...cur,
             puzzle: puzzleRating,
-            puzzlePoints: res.puzzlePoints,
             puzzleBest: res.hardestBest ?? cur.puzzleBest,
             streak,
           },
@@ -399,7 +391,6 @@ export const useStore = create<State>((set, get) => {
       await addAttempt(a);
       let player = get().player;
       if (ratingFn) player = ratingFn(player);
-      player = { ...player, puzzlePoints: player.puzzlePoints + a.points };
       set({ attempts: [...get().attempts, a], player });
       persist.player(player);
       if (a.solved) bumpLocal('puzzles');

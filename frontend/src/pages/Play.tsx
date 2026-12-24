@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Clock2, Equal, Shuffle, TrendingDown, TrendingUp } from 'lucide-react';
-import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
+import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
 import EvalBar from '../components/EvalBar';
 import MoveList from '../components/MoveList';
 import { CharacterAvatar, Chip, Modal, PlayerBar, PrimaryButton, SecondaryButton, Pill, Tico, CoachBubble } from '../components/ui';
@@ -91,7 +91,6 @@ export default function Play() {
   const [side, setSide] = useState<SideId>('w');
   const char = characterById(charId);
 
-  const { drawing, pencil, stopDrawing } = useBoardDrawing();
   const [phase, setPhase] = useState<'setup' | 'game'>('setup');
   const [startFen, setStartFen] = useState(START_FEN);
   const [sans, setSans] = useState<string[]>([]);
@@ -188,7 +187,6 @@ export default function Play() {
     loadEco().catch(() => {});
     setConfirmResign(false);
     saidLosing.current = false;
-    stopDrawing();
     setPhase('game');
     botSays(char, 'start');
     updateEval(f, token.current, pc);
@@ -453,9 +451,9 @@ export default function Play() {
             <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating} sub={t.levels[char.level] ?? char.level} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={0} orientation={previewOrientation} />}
-              <Board drawing={drawing} key={previewOrientation} fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
+              <Board key={previewOrientation} fen={START_FEN} orientation={previewOrientation} label={t.a11y.boards.preview} />
             </div>
-            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} right={pencil} />
+            <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value} sub={t.play.ready} />
           </>
         }
         panel={
@@ -531,12 +529,12 @@ export default function Play() {
               right={<GameStats clock={topClock} active={turn !== playerColor && !end} />} />
             <div className="board-row flex gap-3">
               {showEvalBar && <EvalBar cp={evalCp} mate={whiteMate(evalRes)} orientation={orientation} />}
-              <Board drawing={drawing} key={orientation} fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
+              <Board key={orientation} fen={fen} orientation={orientation} lastMove={lastMove} lastMoveRating={showBadges && lastMove ? ratings[sans.length - 1] ?? null : null} interactive={!end && !thinking && turn === playerColor}
                 movable={playerColor} onMove={onMove} arrows={hint ? [hint] : []} check={check} mate={mate} stalemate={stalemate}
                 outcome={end ? (end.result === '1-0' ? 'w' : end.result === '0-1' ? 'b' : 'draw') : null} />
             </div>
             <PlayerBar avatar={userAvatar} name={playerName} rating={player.rapid.value}
-              right={<>{pencil}<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} /></>} />
+              right={<GameStats balance={balance} clock={bottomClock} active={turn === playerColor && !end} />} />
           </>
         }
         panel={
@@ -549,7 +547,7 @@ export default function Play() {
                   <span className="truncate" title={openingName(opening.name)}>{openingName(opening.name)}</span>
                 </Chip>
               )}
-              <SecondaryButton className="play-new ml-auto shrink-0 !min-h-[44px]" onClick={() => { token.current++; stopDrawing(); setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
+              <SecondaryButton className="play-new ml-auto shrink-0 !min-h-[44px]" onClick={() => { token.current++; setPhase('setup'); setThinking(false); if (startFenParam) navigate('/play'); }}>{t.common.newGame}</SecondaryButton>
             </div>
             {end && (
               isStalemate ? (
@@ -707,6 +705,7 @@ export function Layout({ board, panel, playBoard = false }: { board: ReactNode; 
   const [panelH, setPanelH] = useState<number | null>(null);
   useWidePage(rootRef);
 
+  // The column starts narrow: at full width the board would bring up a scrollbar and be measured with it there.
   useLayoutEffect(() => {
     const root = rootRef.current, col = colRef.current;
     if (!root || !col) return;
@@ -739,7 +738,7 @@ export function Layout({ board, panel, playBoard = false }: { board: ReactNode; 
 
   return (
     <div ref={rootRef} className={`${playBoard ? 'play-layout ' : ''}board-layout flex flex-col min-[1100px]:flex-row gap-6 items-center min-[1100px]:items-start min-[1100px]:justify-center`}>
-      <div ref={colRef} className="board-col flex flex-col gap-3 shrink-0 max-w-full" style={{ width: colW ?? '100%' }}>{board}</div>
+      <div ref={colRef} className="board-col flex flex-col gap-3 shrink-0 max-w-full" style={{ width: colW ?? 280 }}>{board}</div>
       <div ref={panelRef} className="board-panel w-full min-[1100px]:shrink-0 max-w-[700px]"
         style={panelH ? { ['--panel-h' as string]: `${panelH}px` } : undefined}>{panel}</div>
     </div>

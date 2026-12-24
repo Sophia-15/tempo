@@ -41,7 +41,7 @@ func (s *Store) GetProfile(ctx context.Context, userID string) (*Profile, error)
 		`SELECT u.id, u.display_name, u.email, u.avatar_url, u.locale, u.timezone, u.local_imported_at, u.created_at,
 		        pp.rapid_rating, pp.rapid_rd, pp.rapid_vol, pp.rapid_best,
 		        pp.puzzle_rating, pp.puzzle_rd, pp.puzzle_vol, pp.puzzle_best,
-		        pp.puzzle_points, pp.puzzle_hardest_solved, pp.season,
+		        pp.puzzle_hardest_solved,
 		        pp.streak_current, pp.streak_best, pp.streak_last_day, pp.streak_freeze_week, pp.rush_best_json
 		 FROM users u
 		 JOIN player_profiles pp ON pp.user_id = u.id
@@ -51,7 +51,7 @@ func (s *Store) GetProfile(ctx context.Context, userID string) (*Profile, error)
 		&p.ID, &p.DisplayName, &p.Email, &p.AvatarURL, &p.Locale, &p.Timezone, &importedAt, &p.CreatedAt,
 		&p.Rapid.Value, &p.Rapid.RD, &p.Rapid.Vol, &p.Rapid.Best,
 		&p.Puzzle.Value, &p.Puzzle.RD, &p.Puzzle.Vol, &p.Puzzle.Best,
-		&p.PuzzlePoints, &hardest, &p.Season,
+		&hardest,
 		&p.Streak.Current, &p.Streak.Best, &p.Streak.LastDay, &p.Streak.FreezeWeek, &rushBestRaw,
 	)
 	if err != nil {
@@ -250,12 +250,6 @@ func (s *Store) ImportLocal(ctx context.Context, userID string, payload LocalImp
 					if err != nil {
 						return err
 					}
-				}
-				if lp.PuzzlePoints > 0 {
-					_, _ = tx.ExecContext(ctx,
-						"UPDATE player_profiles SET puzzle_points = MAX(puzzle_points, ?), season = MAX(season, ?), updated_at = ? WHERE user_id = ?",
-						lp.PuzzlePoints, max(0, lp.Season), now, userID,
-					)
 				}
 				if lp.PuzzleBest != nil && *lp.PuzzleBest > 0 {
 					_, _ = tx.ExecContext(ctx,
@@ -531,10 +525,10 @@ func (s *Store) ImportLocal(ctx context.Context, userID string, payload LocalImp
 				at = now
 			}
 			res, err := tx.ExecContext(ctx,
-				`INSERT INTO puzzle_attempts (user_id, puzzle_id, mode, solved, used_hint, seconds, rating_delta, points, puzzle_rating, themes_json, created_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO puzzle_attempts (user_id, puzzle_id, mode, solved, used_hint, seconds, rating_delta, puzzle_rating, themes_json, created_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				userID, a.PuzzleID, a.Mode, boolInt(a.Solved), boolInt(a.UsedHint),
-				max(0, a.Seconds), a.RatingDelta, max(0, a.Points), max(0, a.Rating), string(themesJSON), at,
+				max(0, a.Seconds), a.RatingDelta, max(0, a.Rating), string(themesJSON), at,
 			)
 			if err == nil {
 				if attemptID, err := res.LastInsertId(); err == nil {

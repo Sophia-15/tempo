@@ -139,15 +139,15 @@ func TestPhase3EndToEndGameplayPuzzlesSRSAndBootstrap(t *testing.T) {
 		t.Fatalf("expected full review on detail, got %+v", detail.Review)
 	}
 
-	// 4. Record rated puzzle attempt -> updates Glicko-2 + points + theme stats.
+	// 4. Record rated puzzle attempt -> updates Glicko-2 + theme stats.
 	attRec := do(http.MethodPost, "/api/v1/puzzles/puz1/attempts", `{"mode":"rated","solved":true,"usedHint":false,"seconds":7,"correctMoves":1}`)
 	if attRec.Code != http.StatusCreated {
 		t.Fatalf("POST /puzzles/puz1/attempts = %d: %s", attRec.Code, attRec.Body.String())
 	}
 	var attRes puzzle.AttemptResult
 	_ = json.Unmarshal(attRec.Body.Bytes(), &attRes)
-	if attRes.RatingDelta <= 0 || attRes.Points <= 0 {
-		t.Fatalf("expected positive puzzle delta & points, got %+v", attRes)
+	if attRes.RatingDelta <= 0 {
+		t.Fatalf("expected positive puzzle delta, got %+v", attRes)
 	}
 
 	var historyBefore, historyAfter int

@@ -34,9 +34,7 @@ type Profile struct {
 	Rapid           Rating         `json:"rapid"`
 	Puzzle          Rating         `json:"puzzle"`
 	Streak          Streak         `json:"streak"`
-	PuzzlePoints    int            `json:"puzzlePoints"`
 	PuzzleBest      *int           `json:"puzzleBest,omitempty"`
-	Season          int            `json:"season"`
 	RushBest        map[string]int `json:"rushBest"`
 }
 
@@ -92,12 +90,13 @@ type LocalImportPayload struct {
 }
 
 type LocalPlayer struct {
-	ID           string         `json:"id,omitempty"`
-	Name         string         `json:"name"`
-	CreatedAt    string         `json:"createdAt,omitempty"`
-	Rapid        *Rating        `json:"rapid,omitempty"`
-	Puzzle       *Rating        `json:"puzzle,omitempty"`
-	Streak       *Streak        `json:"streak,omitempty"`
+	ID        string  `json:"id,omitempty"`
+	Name      string  `json:"name"`
+	CreatedAt string  `json:"createdAt,omitempty"`
+	Rapid     *Rating `json:"rapid,omitempty"`
+	Puzzle    *Rating `json:"puzzle,omitempty"`
+	Streak    *Streak `json:"streak,omitempty"`
+	// PuzzlePoints, Season and LocalAttempt.Points come from browsers that still hold the old points: accepted, not used.
 	PuzzlePoints int            `json:"puzzlePoints"`
 	PuzzleBest   *int           `json:"puzzleBest,omitempty"`
 	Season       int            `json:"season"`

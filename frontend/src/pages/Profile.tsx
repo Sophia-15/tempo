@@ -74,7 +74,7 @@ function Loaded({ username, ready }: { username: string; ready: boolean }) {
           {ratings && <Stat tint="sun" label={t.progress.puzzles} value={`${ratings.puzzle.value}${isProvisional(ratings.puzzle) ? '?' : ''}`} sub={s.best(ratings.puzzle.best)} />}
           {streak && <Stat tint="cobalt" label={t.progress.streak} value={t.progress.days(streak.current)} sub={s.best(streak.best)} />}
           {games && <Stat tint="teal" label={s.games} value={games.wins + games.draws + games.losses} sub={s.wdl(games.wins, games.draws, games.losses)} />}
-          {puzzles && <Stat tint="berry" label={s.puzzlesSolved} value={puzzles.solved} sub={t.puzzles.points(puzzles.points)} />}
+          {puzzles && <Stat tint="berry" label={s.puzzlesSolved} value={puzzles.solved} />}
         </div>
       )}
 
@@ -92,7 +92,7 @@ function Loaded({ username, ready }: { username: string; ready: boolean }) {
   );
 }
 
-function Stat({ tint, label, value, sub }: { tint: string; label: string; value: string | number; sub: string }) {
+function Stat({ tint, label, value, sub }: { tint: string; label: string; value: string | number; sub?: string }) {
   return (
     <TintCard tint={`var(--${tint}-tint)`}>
       <div className="label" style={{ color: `var(--${tint}-text)` }}>{label}</div>

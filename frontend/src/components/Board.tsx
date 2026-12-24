@@ -1,5 +1,4 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil } from 'lucide-react';
 import { Chess, type Square, type Move, type PieceSymbol } from 'chess.js';
 import type { Arrow, MoveRating } from '../lib/types';
 import RatingBadge, { type BadgeKind } from './RatingBadge';
@@ -18,8 +17,6 @@ export interface BoardProps {
   selected?: string | null;
   dots?: string[];
   arrows?: Arrow[];
-  /** Supply a mode when the pencil is in an external toolbar. */
-  drawing?: 'off' | 'right-click' | 'pencil';
   badge?: { square: string; kind: MoveRating } | null;
   /** Rating of the last move: tints its two squares in the rating colour and pops the badge onto the piece. */
   lastMoveRating?: MoveRating | null;
@@ -41,6 +38,8 @@ export interface BoardProps {
   landing?: LandingCue | null;
   /** Called when the landing reaction starts (once the piece has arrived), to sync sound and Otto. */
   onLanding?: (cue: LandingCue) => void;
+  /** Square of the move that solved the puzzle: a tag shows over it for a moment, then a small check stays. */
+  solved?: { square: string; label: string } | null;
   className?: string;
   label?: string;
 }
@@ -171,32 +170,6 @@ const sameProps = (a: BoardProps, b: BoardProps) => {
 
 const BoardView = memo(BoardImpl, sameProps);
 
-const desktopDrawing = window.matchMedia('(min-width: 640px) and (pointer: fine)');
-
-/** Boards with their own controls can place the same pencil in their toolbar. */
-export function useBoardDrawing(onToggle?: () => void) {
-  const [active, setActive] = useState(false);
-  const [enabled, setEnabled] = useState(desktopDrawing.matches);
-  useEffect(() => {
-    const update = () => {
-      setEnabled(desktopDrawing.matches);
-      if (!desktopDrawing.matches) setActive(false);
-    };
-    desktopDrawing.addEventListener('change', update);
-    return () => desktopDrawing.removeEventListener('change', update);
-  }, []);
-  const drawing = !enabled ? 'off' : active ? 'pencil' : 'right-click';
-  const pencil = enabled && (
-    <button type="button" aria-pressed={active} aria-label={t.review.draw}
-      title={active ? t.review.stopDrawing : t.review.drawHelp}
-      className={`flex size-10 shrink-0 items-center justify-center rounded-lg cursor-pointer ${active ? 'bg-cobalt text-white' : 'bg-card-soft text-muted hover:text-ink'}`}
-      onClick={() => { onToggle?.(); setActive(!active); }}>
-      <Pencil size={20} aria-hidden />
-    </button>
-  );
-  return { drawing, pencil, stopDrawing: () => setActive(false) } as const;
-}
-
 /**
  * The board only redraws when what it shows changes. Pages re-render often (Play's clock ticks ten
  * times a second) and pass fresh arrays and callbacks each time; the callbacks reach the board
@@ -207,16 +180,12 @@ export default function Board(props: BoardProps) {
   latest.current = props;
   const onMove = useCallback((m: BoardMove) => latest.current.onMove?.(m), []);
   const onLanding = useCallback((c: LandingCue) => latest.current.onLanding?.(c), []);
-  const { drawing, pencil } = useBoardDrawing();
-  return <>
-    <BoardView {...props} drawing={props.drawing ?? drawing} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />
-    {!props.drawing && !props.still && pencil && <div className="flex justify-end">{pencil}</div>}
-  </>;
+  return <BoardView {...props} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />;
 }
 
 function BoardImpl({
-  fen, orientation = 'white', lastMove, selected, dots, arrows = [], drawing, badge, lastMoveRating, check, mate, stalemate,
-  interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, className = '', label = t.a11y.board,
+  fen, orientation = 'white', lastMove, selected, dots, arrows = [], badge, lastMoveRating, check, mate, stalemate,
+  interactive = false, movable, onMove, highlights = [], shake = 0, outcome, still = false, landing, onLanding, solved, className = '', label = t.a11y.board,
 }: BoardProps) {
   const flip = orientation === 'black';
   const chess = useMemo(() => { try { return new Chess(fen); } catch { return null; } }, [fen]);
@@ -286,8 +255,11 @@ function BoardImpl({
   const [grab, setGrab] = useState(false);
   const [focusSq, setFocusSq] = useState<string | null>(null);
   const [shakeOn, setShakeOn] = useState(false);
+  // Only when the count goes up while this board is on screen: a new board must not repeat an old shake.
+  const lastShake = useRef(shake);
   useEffect(() => {
-    if (!shake) return;
+    if (shake === lastShake.current) return;
+    lastShake.current = shake;
     setShakeOn(true);
     const id = window.setTimeout(() => setShakeOn(false), 400);
     return () => window.clearTimeout(id);
@@ -361,14 +333,11 @@ function BoardImpl({
     setMarks(current => current.length ? [] : current);
   }, []);
   useEffect(clearDrawings, [fen, clearDrawings]);
-  useEffect(() => {
-    if (drawing === 'pencil') setSel(null);
-    else clearDrawings();
-  }, [drawing, clearDrawings]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (promo || stroke || !e.isPrimary || drag) return;
-    if ((drawing !== 'off' && e.button === 2) || (drawing === 'pencil' && e.button === 0)) {
+    // Right button of a mouse: paint a square, or drag for an arrow.
+    if (e.pointerType === 'mouse' && e.button === 2) {
       const from = squareFromPoint(e.clientX, e.clientY);
       if (!from) return;
       e.preventDefault();
@@ -457,7 +426,7 @@ function BoardImpl({
   // Keyboard play: arrows move a focus ring, Enter/Space picks up and drops.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') clearDrawings();
-    if (!interactive || drawing === 'pencil') return;
+    if (!interactive) return;
     const cur = focusSq ?? sel ?? (flip ? 'h8' : 'a1');
     const { c, r } = sqToRC(cur, flip);
     const delta: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -539,7 +508,7 @@ function BoardImpl({
     <div className={`board-wrap ${className}`}>
       <div
         ref={boardRef}
-        className={`board ${drawing === 'pencil' ? 'drawing' : ''} ${interactive ? 'interactive' : ''} ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
+        className={`board ${interactive ? 'interactive' : ''} ${shakeOn ? 'shake' : ''} ${placed.own ? 'own' : ''}`}
         role="application"
         aria-label={`${label}. ${interactive ? t.a11y.keys : ''}`}
         tabIndex={interactive ? 0 : -1}
@@ -556,7 +525,7 @@ function BoardImpl({
           setHoverSq(null);
         }}
         onPointerLeave={() => setGrab(false)}
-        style={{ cursor: drawing === 'pencil' || stroke ? 'crosshair' : drag?.moved ? 'grabbing' : interactive && (grab || (sel && !drag)) ? (grab ? 'grab' : 'pointer') : 'default' }}
+        style={{ cursor: stroke ? 'crosshair' : drag?.moved ? 'grabbing' : interactive && (grab || (sel && !drag)) ? (grab ? 'grab' : 'pointer') : 'default' }}
       >
         {squares}
         {pieces.map((p) => {
@@ -622,8 +591,27 @@ function BoardImpl({
           </div>
         )}
       </div>
+      {solved && <SolvedTag {...solved} flip={flip} />}
       {landed && <LandingFx key={landed.n} cue={landed} flip={flip} onDone={() => setLanded(null)} />}
       <span className="sr-only" aria-live="polite">{describe()}</span>
+    </div>
+  );
+}
+
+const TAG_MS = 850;
+
+function SolvedTag({ square, label, flip }: { square: string; label: string; flip: boolean }) {
+  const [tag, setTag] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setTag(false), TAG_MS);
+    return () => window.clearTimeout(id);
+  }, []);
+  const { c, r } = sqToRC(square, flip);
+  return (
+    <div className="solved-tag" style={{ left: `${c * 12.5}%`, top: `${r * 12.5}%` }} aria-hidden>
+      {tag ? (
+        <div className="pop-tile"><span className={`pop-tag ${c < 2 ? 'left' : c > 5 ? 'right' : ''} ${r === 0 ? 'below' : ''}`}>{label}</span></div>
+      ) : <span className="pop-check" style={{ right: c === 7 ? 0 : undefined, top: r === 0 ? 0 : undefined }}><svg viewBox="-12 -12 24 24"><path d="M-5.5 .5L-2 4 6 -4.5" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span>}
     </div>
   );
 }

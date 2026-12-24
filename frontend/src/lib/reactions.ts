@@ -46,7 +46,7 @@ function bind(svg: SVGSVGElement) {
 const WING = p('M-19 12 Q-36 -27 1 -29 C51 -29 69 96 43 94 Q32 95 23 74 Q13 100 -3 60 Q-24 72 -19 12Z', '#905435', ink, 10) + l('M1 10Q11 21 10 36', 7, '#BD7952');
 const EYES = [{ side: -1, x: 161, y: 198 }, { side: 1, x: 260, y: 183 }];
 
-function ottoMarkup(mask: string) {
+function ottoMarkup(mask: string, bust: boolean) {
   let head = p('M122 120 Q160 88 211 87 Q239 86 267 96 Q283 65 294 52 Q308 77 323 120 L302 121 C387 211 310 333 210 333 C105 333 38 237 97 150 L70 156 Q74 120 86 85Z', '#905435', ink, 11);
   head += p('M209 159 C177 109 112 132 101 182 C88 237 149 287 206 239 L234 238 C276 267 336 215 307 157 C285 110 231 114 209 159Z', '#FFE4BF');
   for (const { side, x, y } of EYES) {
@@ -65,12 +65,13 @@ function ottoMarkup(mask: string) {
     k('tie', tie) + k('head', `<g transform="translate(-210 -210)">${head}</g>`);
   const wings = (set: string) => k(`wing${set}-1`, WING) + k(`wing${set}1`, WING);
 
+  const extras = k('spark0', spark(gold)) + k('spark1', spark(blue)) + k('spark2', spark(red)) + k('tear', p('M0 -24Q-33 10 0 17Q33 10 0 -24Z', '#7CD4FF', ink, 6));
+  if (bust) return k('wingsIn', wings('In')) + body + k('wingsOut', wings('Out')) + extras;
+
   return `<defs><clipPath id="${mask}"><circle cx="210" cy="210" r="204"/></clipPath></defs>` +
     c(210, 216, 209, '#DFCEB9') + c(210, 210, 209, white) +
     `<g clip-path="url(#${mask})">${c(210, 210, 204, '#FFDCC2')}${body}${k('wingsIn', wings('In'))}</g>` +
-    c(210, 210, 204, 'none', white, 9) + k('wingsOut', wings('Out')) +
-    k('spark0', spark(gold)) + k('spark1', spark(blue)) + k('spark2', spark(red)) +
-    k('tear', p('M0 -24Q-33 10 0 17Q33 10 0 -24Z', '#7CD4FF', ink, 6));
+    c(210, 210, 204, 'none', white, 9) + k('wingsOut', wings('Out')) + extras;
 }
 
 export type OttoPose = (t: number, good: number, bad: number, finish: boolean, look: number, reduce: boolean) => void;
@@ -78,10 +79,11 @@ export type OttoPose = (t: number, good: number, bad: number, finish: boolean, l
 /**
  * Draws Otto into `svg` (viewBox -12 -12 444 444) once and returns a function that poses him.
  * `good` / `bad` are 0..1 strengths, `look` the ms since the move landed, `finish` the long cheer
- * of a solved puzzle. `mask` must be unique on the page (the portrait's clip circle).
+ * of a solved puzzle. `mask` must be unique on the page (the portrait's clip circle). `bust` leaves out
+ * the round frame, for Otto peeking over an edge.
  */
-export function mountOtto(svg: SVGSVGElement, mask: string): OttoPose {
-  svg.innerHTML = ottoMarkup(mask);
+export function mountOtto(svg: SVGSVGElement, mask: string, bust = false): OttoPose {
+  svg.innerHTML = ottoMarkup(mask, bust);
   const set = bind(svg);
   const show = (key: string, on: boolean) => set(key, 'display', on ? 'inline' : 'none');
   let lidBad: boolean | null = null;

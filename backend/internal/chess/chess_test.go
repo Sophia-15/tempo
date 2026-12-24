@@ -58,7 +58,7 @@ func TestFSRS5Scheduling(t *testing.T) {
 	}
 }
 
-func TestStreakFreezeAndPoints(t *testing.T) {
+func TestStreakFreeze(t *testing.T) {
 	d1 := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC) // Monday
 	s := chess.ExtendStreak(chess.StreakState{}, d1)
 	if s.Current != 1 || s.Best != 1 {
@@ -77,15 +77,6 @@ func TestStreakFreezeAndPoints(t *testing.T) {
 	s = chess.ExtendStreak(s, d5)
 	if s.Current != 1 || s.Best != 2 {
 		t.Fatalf("expected second gap in same week to reset streak, got %+v", s)
-	}
-
-	pts, parts := chess.ComputePuzzlePoints(chess.PointsInput{
-		Difficulty: "hard", Tier: 1, Solved: true, UsedHint: false,
-		SolvedToday: 3, InARow: 4, NewHardest: true, TotalSolved: 100, Seconds: 6,
-	})
-	// base(20+2) + inARow(15) + hardest(50) + fast(5) + third(20) + total100(100) = 212
-	if pts != 212 || len(parts) != 6 {
-		t.Fatalf("points = %d (%+v), want 212 with 6 parts", pts, parts)
 	}
 }
 
