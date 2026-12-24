@@ -10,7 +10,7 @@ import EvalGraph from '../components/EvalGraph';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
 import { formatName, gameTitle, resultWord, shortDate, sourceKey, sourceName } from '../lib/gameMeta';
-import { KindLine, OWN_RUN, PuzzleThumb, gameUrl, reviewUrl, runState } from '../components/OwnPuzzleBits';
+import { KindLine, OWN_RUN, PuzzleThumb, QUEUE, gameUrl, reviewUrl, runState } from '../components/OwnPuzzleBits';
 import Pager, { usePage } from '../components/Pager';
 import ImportGames from '../components/ImportGames';
 import Select from '../components/Select';
@@ -71,7 +71,7 @@ function GamePicker() {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <h1 className="h1">{t.review.pick}</h1>
-        <div className="flex gap-2 items-start flex-wrap">
+        <div className="flex gap-2 items-center flex-wrap">
           <PrimaryButton small color="cobalt" onClick={() => setImporting(true)}><FileUp size={20} aria-hidden /> {t.review.import}</PrimaryButton>
         </div>
       </div>
@@ -122,8 +122,10 @@ function GameRow({ game: g, check }: { game: Game; check: GameCheck | null }) {
           <Link to={gameUrl(g.id)} className="game-row-puzzles"><Puzzle size={19} aria-hidden />{s.puzzlesN(check.puzzles.length)}</Link>
         ) : check?.is === 'ask' ? (
           <SecondaryButton className="relative !min-h-[44px] !px-3.5" onClick={() => wantPuzzles(g.id)}>{s.find}</SecondaryButton>
+        ) : check?.is === 'checking' || check?.is === 'waiting' ? (
+          <Link to={`${QUEUE}?from=review`} title={s.queue.title} className="inline-flex items-center min-h-[44px] text-[15px] text-muted underline underline-offset-4 hover:text-ink">{check.is === 'checking' ? s.checking : s.waiting}</Link>
         ) : check && (
-          <span className="text-[15px] text-muted">{check.is === 'checking' ? s.checking : check.is === 'waiting' ? s.waiting : s.noFair}</span>
+          <span className="text-[15px] text-muted">{s.noFair}</span>
         )}
         <Chip bg={bg} fg={fg} className="min-w-[60px] justify-center">{res.open ? '*' : res.won ? t.review.resultShort.won : res.draw ? t.review.resultShort.draw : t.review.resultShort.lost}</Chip>
       </div>

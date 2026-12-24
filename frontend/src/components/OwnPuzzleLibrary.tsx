@@ -5,7 +5,7 @@ import { t } from '../content/strings';
 import { shortDate } from '../lib/gameMeta';
 import { opponentOf } from '../lib/opponent';
 import { DAILY, checkmatePuzzle, isDue, leftToday, mixedSet, practiceQueue, puzzleMoveNo, puzzleStart, stateOf, type Found, type PuzzleState } from '../lib/ownPuzzles';
-import { keepPuzzle, retrySearch, usePuzzleFinder } from '../lib/puzzleFinder';
+import { keepPuzzle, queueOf, retrySearch, usePuzzleFinder } from '../lib/puzzleFinder';
 import { useStore } from '../lib/store';
 import { dayKey } from '../lib/streak';
 import type { Game, OwnPuzzle } from '../lib/types';
@@ -13,6 +13,7 @@ import BackLink from './BackLink';
 import Board from './Board';
 import { LoadingScreen } from './Loading';
 import Pager, { usePage } from './Pager';
+import { QueueButton } from './PuzzleQueue';
 import { KindLine, OWN_RUN, PuzzleThumb, gameOf, reviewUrl, runState } from './OwnPuzzleBits';
 import { Card, Chip, Pill, PlayerAvatar, PrimaryButton, SecondaryButton, Tico, type TicoMood } from './ui';
 
@@ -26,7 +27,8 @@ const CHIP: Record<PuzzleState, [string, string]> = {
 
 /** Every puzzle from the player's games, with today's set on top. */
 export default function OwnPuzzleLibrary() {
-  const { puzzles: all, auto, failed } = usePuzzleFinder();
+  const finder = usePuzzleFinder();
+  const { puzzles: all, failed } = finder;
   const stored = useStore((s) => s.games);
   const [filter, setFilter] = useState<Filter>('all');
   const s = t.ownPuzzles;
@@ -40,14 +42,19 @@ export default function OwnPuzzleLibrary() {
   const { page, pages, setPage, from, to } = usePage(games.length, PAGE);
 
   if (!all && !failed) return <LoadingScreen title={t.loading.puzzlesTitle} sub={t.loading.puzzlesSub} accent="coral" />;
-  const searching = !failed && auto.length > 0;
+  const { now, next } = queueOf(finder);
+  const queued = next.length + (now ? 1 : 0);
+  const searching = !failed && queued > 0;
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <div className="flex items-center gap-1 -ml-3">
-          <BackLink to="/puzzles" label={t.puzzles.title} />
-          <h1 className="h1">{s.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 -ml-3">
+            <BackLink to="/puzzles" label={t.puzzles.title} />
+            <h1 className="h1">{s.title}</h1>
+          </div>
+          <QueueButton count={queued} />
         </div>
         <p className="text-ink-2">{s.intro}</p>
       </header>

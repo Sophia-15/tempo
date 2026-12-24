@@ -20,6 +20,7 @@ import { isMissed, mixedSet, practiceQueue, puzzleMoveNo, puzzleStart } from '..
 import { markTried, usePuzzleFinder, wantPuzzles } from '../lib/puzzleFinder';
 import { OWN_RUN, gameOf, reviewUrl, runState, type OwnRunState } from '../components/OwnPuzzleBits';
 import OwnPuzzleLibrary from '../components/OwnPuzzleLibrary';
+import PuzzleQueue from '../components/PuzzleQueue';
 import { usePrefs } from '../lib/prefs';
 import type { LandingCue } from '../lib/reactions';
 import OttoCoach from '../components/OttoCoach';
@@ -217,6 +218,7 @@ export default function PuzzleSolve() {
   const { mode = 'rated' } = useParams();
   const [params] = useSearchParams();
   const { state, key } = useLocation();
+  if (mode === 'queue') return <PuzzleQueue />;
   if (mode === 'own') {
     const game = params.get('game');
     if (game) return <OwnGame key={game} gameId={game} fromReview={params.get('from') === 'review'} />;

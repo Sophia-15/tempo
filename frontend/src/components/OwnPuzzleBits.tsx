@@ -10,6 +10,7 @@ import Board from './Board';
 /** What the address keeps for a set of puzzles picked on another screen. */
 export interface OwnRunState { ownRun: string[]; puzzleBack: string }
 export const OWN_RUN = '/puzzles/own';
+export const QUEUE = '/puzzles/queue';
 export const runState = (puzzles: OwnPuzzle[], back: string): OwnRunState => ({ ownRun: puzzles.map((p) => p.id), puzzleBack: back });
 
 export const gameUrl = (id: string) => `/puzzles/own?game=${encodeURIComponent(id)}`;

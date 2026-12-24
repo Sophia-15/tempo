@@ -19,6 +19,8 @@ interface Finder {
   auto: string[];
   /** Games the player asked for, next in line. */
   wanted: string[];
+  /** Games the player took out of the queue: only checked again when asked. */
+  skipped: string[];
   current: { id: string; progress: number } | null;
   /** Games checked in this visit that gave nothing. */
   outcome: Record<string, 'none' | 'failed'>;
@@ -27,7 +29,7 @@ interface Finder {
   imported: string[];
 }
 
-const EMPTY: Finder = { puzzles: null, unchecked: [], auto: [], wanted: [], current: null, outcome: {}, failed: false, imported: [] };
+const EMPTY: Finder = { puzzles: null, unchecked: [], auto: [], wanted: [], skipped: [], current: null, outcome: {}, failed: false, imported: [] };
 const useFinder = create<Finder>(() => EMPTY);
 const { getState: get, setState: set } = useFinder;
 
@@ -39,6 +41,18 @@ let loads = 0;
 let running = false;
 /** Goes up when the copy changes, so an answer that left the server before the change is asked for again. */
 let changes = 0;
+
+const skipKey = () => `tempo.puzzleSkips:${owner}`;
+function readSkips(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(skipKey()) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch { return []; }
+}
+function setSkips(skipped: string[]): void {
+  set({ skipped });
+  try { localStorage.setItem(skipKey(), JSON.stringify(skipped)); } catch { /* storage blocked: lasts for this visit */ }
+}
 
 /** Bullet games are mostly slips of the clock, so they are only checked when asked. */
 function isBullet(g: Game): boolean {
@@ -58,14 +72,14 @@ async function load(who: string): Promise<void> {
   if (who !== owner) {
     owner = who;
     epoch++;
-    set(EMPTY);
+    set({ ...EMPTY, skipped: readSkips() });
   }
   const n = ++loads, c = changes;
   try {
     const { puzzles, pendingGames } = await loadOwnPuzzles();
     if (n !== loads) return;
     if (c !== changes) return void load(who);
-    const { outcome } = get();
+    const { outcome, skipped } = get();
     const pending = new Set(pendingGames);
     const games = [...useStore.getState().games].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
     const listed = new Set(games.map((g) => g.id));
@@ -75,7 +89,7 @@ async function load(who: string): Promise<void> {
       .concat(pendingGames.filter((id) => !listed.has(id)))
       .filter((id) => !outcome[id]);
     const auto = automatic(games);
-    set({ puzzles, unchecked, auto: unchecked.filter((id) => auto.has(id)), failed: false });
+    set({ puzzles, unchecked, auto: unchecked.filter((id) => auto.has(id) && !skipped.includes(id)), failed: false });
     void work();
   } catch {
     if (n === loads) set({ failed: true });
@@ -102,7 +116,7 @@ async function work(): Promise<void> {
   while (users > 0 && epoch === e && get().puzzles) {
     const id: string | undefined = get().wanted[0] ?? get().auto[0];
     if (!id) break;
-    const alive = () => users > 0 && epoch === e && (!get().wanted.length || get().wanted[0] === id);
+    const alive = () => users > 0 && epoch === e && !get().skipped.includes(id) && (!get().wanted.length || get().wanted[0] === id);
     set({ current: { id, progress: 0 } });
     let found: OwnPuzzle[] | null = null;
     let broke = false;
@@ -111,7 +125,7 @@ async function work(): Promise<void> {
     } catch { broke = true; }
     if (epoch !== e) break;
     // Stopped halfway: the positions already searched are cached, so going back to it is quick.
-    if (!broke && !found && !alive()) continue;
+    if (!found && (get().skipped.includes(id) || (!broke && !alive()))) continue;
     const { [id]: _, ...outcome } = get().outcome;
     if (!found?.length) outcome[id] = found ? 'none' : 'failed';
     set({ outcome, wanted: without(get().wanted, id) });
@@ -135,8 +149,38 @@ export function retrySearch(): void {
 export function wantPuzzles(gameId: string, first = false): void {
   const { [gameId]: _, ...outcome } = get().outcome;
   const rest = without(get().wanted, gameId);
+  if (get().skipped.includes(gameId)) setSkips(without(get().skipped, gameId));
   set({ outcome, failed: false, wanted: first ? [gameId, ...rest] : [...rest, gameId] });
   void work();
+}
+
+/** The game being checked and the ones after it, in order. */
+export function queueOf(f: Finder): { now: string | null; next: string[] } {
+  const now = f.current?.id ?? null;
+  return { now, next: [...new Set([...f.wanted, ...f.auto])].filter((id) => id !== now) };
+}
+
+/** Takes games out of the queue, also the one being checked. Returns how to put them back. */
+export function cancelChecks(ids: string[]): () => void {
+  const gone = new Set(ids);
+  const { wanted, auto, skipped, current } = get();
+  const wasWanted = wanted.filter((id) => gone.has(id)), wasAuto = new Set(auto.filter((id) => gone.has(id)));
+  const who = owner;
+  setSkips([...skipped.filter((id) => !gone.has(id)), ...ids]);
+  set({
+    wanted: wanted.filter((id) => !gone.has(id)), auto: auto.filter((id) => !gone.has(id)),
+    ...(current && gone.has(current.id) && { current: null }),
+  });
+  return () => {
+    if (owner !== who) return;
+    setSkips(get().skipped.filter((id) => !gone.has(id)));
+    const { wanted: w, auto: a, unchecked } = get();
+    set({
+      wanted: [...wasWanted, ...w.filter((id) => !wasWanted.includes(id))],
+      auto: unchecked.filter((id) => wasAuto.has(id) || a.includes(id)),
+    });
+    void work();
+  };
 }
 
 /** Games just came in: look at them, and remember them for the news on the list. */

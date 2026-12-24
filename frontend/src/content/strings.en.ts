@@ -349,6 +349,16 @@ export const strings = {
     removed: 'Puzzle removed.', undo: 'Undo', changeFailed: 'That didn’t work. Try again in a moment.',
     nextMoment: 'Next puzzle moment',
     slipped: 'This lets a chance slip away. One move here was much stronger.',
+    // The queue of games to check
+    queue: {
+      open: 'Queue', openN: (n: number) => `Queue (${n})`,
+      title: 'Puzzle queue', intro: 'Tempo checks these games for puzzles, one at a time. It pauses when you leave the puzzle and review screens.',
+      now: 'Checking now', next: (n: number) => `Up next (${n})`,
+      cancel: 'Cancel', cancelAll: 'Cancel all', cancelGame: (title: string) => `Cancel: ${title}`,
+      cancelled: (n: number): string => (n === 1 ? 'Game cancelled. Press “Find puzzles” in your games to check it later.' : `${n} games cancelled. Press “Find puzzles” in your games to check them later.`),
+      empty: 'The queue is empty', emptySub: 'New games join it by themselves. To add an older one, press “Find puzzles” next to it.',
+      olderGame: 'An older game',
+    },
     // In the list of games
     puzzlesN: (n: number): string => (n === 1 ? '1 puzzle' : `${n} puzzles`),
     noFair: 'No fair puzzles', checking: 'Checking', waiting: 'Up next', find: 'Find puzzles',
