@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Game, Player, PuzzleAttempt, Rating } from './types';
+import type { Game, OwnPuzzle, Player, PuzzleAttempt, Rating } from './types';
 import { kvGet, kvSet, allGames, allAttempts, saveGame, addAttempt } from './storage';
 import { apiFetch } from './api';
 import { newRating, glicko2 } from './rating';
@@ -67,6 +67,8 @@ interface State {
   importGames: (gs: Game[]) => Promise<void>;
   updateGame: (g: Game) => Promise<void>;
   recordAttempt: (a: PuzzleAttempt, opts: { ratingFn?: (p: Player) => Player; mode?: string; missed?: boolean; hintAfterMiss?: boolean; correctMoves?: number }) => Promise<void>;
+  /** Practice on a puzzle from the player's own games: no rating or points, but it counts for the streak. */
+  recordOwnPuzzle: (p: OwnPuzzle, r: { solved: boolean; usedHint: boolean }) => Promise<void>;
   recordLesson: (courseId: string, page: number, done: boolean) => void;
   setSrs: (lineId: string, card: Card, grade?: Grade) => void;
   setArena: (repId: string, r: Rating) => void;
@@ -402,6 +404,30 @@ export const useStore = create<State>((set, get) => {
       persist.player(player);
       if (a.solved) bumpLocal('puzzles');
       else checkAwardsLocal();
+    },
+
+    recordOwnPuzzle: async (p, { solved, usedHint }) => {
+      if (get().mode === 'remote') {
+        const res = await apiFetch<{ freshAwards: string[] }>(`/own-puzzles/${encodeURIComponent(p.id)}/attempts`, {
+          method: 'POST', bodyJson: { solved, usedHint },
+        });
+        if (solved) {
+          const today = dayKey();
+          const day = { ...(get().activity[today] ?? { games: 0, puzzles: 0, lessons: 0 }) };
+          day.puzzles += 1;
+          const player = get().player;
+          set({
+            activity: { ...get().activity, [today]: day },
+            player: dayCounts(day) ? { ...player, streak: extendStreak(player.streak, today) } : player,
+          });
+        }
+        pushAwards(res.freshAwards);
+        return;
+      }
+      const all = (await kvGet<OwnPuzzle[]>('ownPuzzles')) ?? [];
+      await kvSet('ownPuzzles', all.map((x) => (x.id === p.id
+        ? { ...x, attempts: x.attempts + 1, solved: solved && !usedHint, lastAttemptAt: new Date().toISOString() } : x)));
+      if (solved) bumpLocal('puzzles');
     },
 
     recordLesson: (courseId, page, done) => {

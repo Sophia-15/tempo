@@ -19,7 +19,7 @@ export interface BoardProps {
   dots?: string[];
   arrows?: Arrow[];
   /** Supply a mode when the pencil is in an external toolbar. */
-  drawing?: 'right-click' | 'pencil';
+  drawing?: 'off' | 'right-click' | 'pencil';
   badge?: { square: string; kind: MoveRating } | null;
   /** Rating of the last move: tints its two squares in the rating colour and pops the badge onto the piece. */
   lastMoveRating?: MoveRating | null;
@@ -171,11 +171,22 @@ const sameProps = (a: BoardProps, b: BoardProps) => {
 
 const BoardView = memo(BoardImpl, sameProps);
 
+const desktopDrawing = window.matchMedia('(min-width: 640px) and (pointer: fine)');
+
 /** Boards with their own controls can place the same pencil in their toolbar. */
 export function useBoardDrawing(onToggle?: () => void) {
   const [active, setActive] = useState(false);
-  const drawing = active ? 'pencil' : 'right-click';
-  const pencil = (
+  const [enabled, setEnabled] = useState(desktopDrawing.matches);
+  useEffect(() => {
+    const update = () => {
+      setEnabled(desktopDrawing.matches);
+      if (!desktopDrawing.matches) setActive(false);
+    };
+    desktopDrawing.addEventListener('change', update);
+    return () => desktopDrawing.removeEventListener('change', update);
+  }, []);
+  const drawing = !enabled ? 'off' : active ? 'pencil' : 'right-click';
+  const pencil = enabled && (
     <button type="button" aria-pressed={active} aria-label={t.review.draw}
       title={active ? t.review.stopDrawing : t.review.drawHelp}
       className={`flex size-10 shrink-0 items-center justify-center rounded-lg cursor-pointer ${active ? 'bg-cobalt text-white' : 'bg-card-soft text-muted hover:text-ink'}`}
@@ -199,7 +210,7 @@ export default function Board(props: BoardProps) {
   const { drawing, pencil } = useBoardDrawing();
   return <>
     <BoardView {...props} drawing={props.drawing ?? drawing} onMove={props.onMove && onMove} onLanding={props.onLanding && onLanding} />
-    {!props.drawing && !props.still && <div className="flex justify-end max-sm:px-3">{pencil}</div>}
+    {!props.drawing && !props.still && pencil && <div className="flex justify-end">{pencil}</div>}
   </>;
 }
 
@@ -357,7 +368,7 @@ function BoardImpl({
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (promo || stroke || !e.isPrimary || drag) return;
-    if (e.button === 2 || (drawing === 'pencil' && e.button === 0)) {
+    if ((drawing !== 'off' && e.button === 2) || (drawing === 'pencil' && e.button === 0)) {
       const from = squareFromPoint(e.clientX, e.clientY);
       if (!from) return;
       e.preventDefault();

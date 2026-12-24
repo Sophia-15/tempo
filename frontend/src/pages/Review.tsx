@@ -1,8 +1,8 @@
 import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon } from 'lucide-react';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon, Puzzle } from 'lucide-react';
 import Board, { useBoardDrawing, checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
@@ -23,6 +23,7 @@ import { getGame } from '../lib/storage';
 import { apiFetch } from '../lib/api';
 import { analyseGame, coachLine, gamePerformance, moveNumberLabel, REVIEW_DEPTH, type ReviewMove } from '../lib/classify';
 import { ENGINE_NAME, engine } from '../lib/engine';
+import { useGamePuzzles, type GamePuzzles } from '../lib/ownPuzzles';
 import { RATING_META } from '../lib/ratingMeta';
 import { playMoveSound } from '../lib/sound';
 import type { Game, MoveRating } from '../lib/types';
@@ -123,8 +124,11 @@ function GameReview({ gameId }: { gameId: string }) {
   const [progress, setProgress] = useState(0);
   const [moves, setMoves] = useState<ReviewMove[] | null>((stored?.review?.moves as ReviewMove[] | undefined) ?? null);
   const [accuracy, setAccuracy] = useState(stored?.review?.accuracy ?? null);
-  const [mode, setMode] = useState<'summary' | 'step'>('summary');
-  const [ply, setPly] = useState(-1);
+  // A puzzle links back to its moment in the game with ?ply=.
+  const [params] = useSearchParams();
+  const startPly = Number(params.get('ply') ?? -1);
+  const [mode, setMode] = useState<'summary' | 'step'>(startPly >= 0 ? 'step' : 'summary');
+  const [ply, setPly] = useState(startPly >= 0 ? startPly : -1);
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -161,6 +165,8 @@ function GameReview({ gameId }: { gameId: string }) {
     });
     return () => { alive = false; };
   }, [game, moves, updateGame]);
+
+  const puzzles = useGamePuzzles(game, moves);
 
   const momentSet = useMemo(() => {
     if (!moves) return new Set<number>();
@@ -396,6 +402,7 @@ function GameReview({ gameId }: { gameId: string }) {
             </tbody>
           </table>
           {game.review?.engine && <p className="text-sm text-muted">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
+          <PuzzlesFromGame state={puzzles} gameId={game.id} />
           <PrimaryButton color="cobalt" small onClick={() => stepTo(-1)} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
         </Card>
       } />
@@ -451,6 +458,32 @@ function GameReview({ gameId }: { gameId: string }) {
         </div>
       </Card>
     } />
+  );
+}
+
+/** The puzzles made from this game's mistakes. */
+function PuzzlesFromGame({ state, gameId }: { state: GamePuzzles; gameId: string }) {
+  const { status, puzzles, progress } = state;
+  if (status === 'failed') return null;
+  return (
+    <section className="rounded-[10px] bg-sun-tint p-3 flex flex-col gap-2.5" aria-label={t.ownPuzzles.inReview}>
+      <h2 className="font-extrabold text-[16px] flex items-center gap-2"><Puzzle size={18} aria-hidden /> {t.ownPuzzles.inReview}</h2>
+      {status === 'searching' ? (
+        <div role="status" className="flex flex-col gap-2">
+          <p className="text-[15px] text-ink-2">{t.ownPuzzles.looking}</p>
+          {progress > 0 ? <ProgressBar value={progress} color="var(--sun)" /> : <IndeterminateBar color="var(--sun)" />}
+        </div>
+      ) : !puzzles.length ? (
+        <p className="text-[15px] text-ink-2">{t.ownPuzzles.none}</p>
+      ) : (
+        <>
+          <p className="text-[15px] text-ink-2">{t.ownPuzzles.solvedOf(puzzles.filter((p) => p.solved).length, puzzles.length)} · {t.ownPuzzles.private}</p>
+          <PrimaryButton small color="sun" state={{ puzzleBack: `/review/${encodeURIComponent(gameId)}` }} to={`/puzzles/own?game=${encodeURIComponent(gameId)}&from=review`}>
+            {puzzles.every((p) => p.solved) ? t.ownPuzzles.again : t.ownPuzzles.solveN(puzzles.filter((p) => !p.solved).length)}
+          </PrimaryButton>
+        </>
+      )}
+    </section>
   );
 }
 

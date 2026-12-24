@@ -49,6 +49,6 @@ export function ratePuzzle(r: Rating, p: Puzzle, a: Attempt): Rating {
 }
 
 /** Shown with a "?" until we know the player well enough. */
-export function isProvisional(r: Rating): boolean {
+export function isProvisional(r: Pick<Rating, 'rd'>): boolean {
   return r.rd > 110;
 }

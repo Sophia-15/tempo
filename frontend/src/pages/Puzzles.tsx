@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Zap, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, Swords, Zap, SlidersHorizontal } from 'lucide-react';
 import { Card, Pill, PrimaryButton, Tico } from '../components/ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
@@ -8,11 +8,13 @@ import { tierPosition, LEVELS_PER_TIER } from '../lib/points';
 import PuzzleThemeChart from '../components/PuzzleThemeChart';
 import type { Difficulty } from '../lib/types';
 import { isProvisional } from '../lib/puzzleRating';
+import { usePuzzleFinder } from '../lib/puzzleFinder';
 
 export default function Puzzles() {
   const player = useStore((s) => s.player);
   const attempts = useStore((s) => s.attempts);
   const updatePlayer = useStore((s) => s.updatePlayer);
+  const ownOpen = usePuzzleFinder().puzzles?.filter((p) => !p.solved).length ?? 0;
   const rated = attempts.filter((a) => a.mode === 'rated');
   const pct = rated.length ? Math.round((rated.filter((a) => a.solved && !a.usedHint).length / rated.length) * 100) : null;
   const pos = tierPosition(player.puzzlePoints);
@@ -41,10 +43,11 @@ export default function Puzzles() {
         <PrimaryButton color="coral" to="/puzzles/rated" className="!min-h-[60px] !px-8 !text-[22px]">{t.common.start}</PrimaryButton>
       </Card>
 
-      <div className="grid grid-cols-1 min-[800px]:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 min-[640px]:grid-cols-2 gap-4">
         <ModeCard to="/puzzles/daily" tint="var(--sun-tint)" color="var(--sun)" icon={<CalendarDays size={24} aria-hidden />} title={t.puzzles.daily} sub={t.puzzles.dailySub} />
         <ModeCard to="/puzzles/rush" tint="var(--berry-tint)" color="var(--berry)" icon={<Zap size={24} aria-hidden />} title={t.puzzles.rush} sub={t.puzzles.rushSub} />
         <ModeCard to="/puzzles/custom" tint="var(--teal-tint)" color="var(--teal)" icon={<SlidersHorizontal size={24} aria-hidden />} title={t.puzzles.custom} sub={t.puzzles.customSub} />
+        <ModeCard to="/puzzles/own" tint="var(--cobalt-tint)" color="var(--cobalt)" icon={<Swords size={24} aria-hidden />} title={t.ownPuzzles.title} sub={ownOpen ? `${ownOpen} ${t.ownPuzzles.toSolve(ownOpen)}` : t.ownPuzzles.sub} />
       </div>
 
       <Card>

@@ -9,9 +9,9 @@ type Color = 'coral' | 'sun' | 'cobalt' | 'berry' | 'ink' | 'white';
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { color?: Color; small?: boolean; to?: string };
 
-export function PrimaryButton({ color = 'coral', small, to, className = '', children, ...rest }: BtnProps) {
+export function PrimaryButton({ state, color = 'coral', small, to, className = '', children, ...rest }: BtnProps & { state?: unknown }) {
   const cls = `btn btn-${color} ${small ? 'sm' : ''} ${className}`;
-  if (to) return <Link to={to} className={cls}>{children}</Link>;
+  if (to) return <Link to={to} state={state} className={cls}>{children}</Link>;
   return <button type="button" className={cls} {...rest}>{children}</button>;
 }
 

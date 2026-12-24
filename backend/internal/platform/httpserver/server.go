@@ -30,6 +30,7 @@ func NewRouter(deps Dependencies, mountAPI func(r chi.Router)) http.Handler {
 
 	generalLimiter := security.NewKeyedRateLimiter(rate.Every(500*time.Millisecond), 60, 10*time.Minute, 4096)
 
+	r.Use(DecodedPath)
 	r.Use(RequestID)
 	r.Use(Recover(deps.Logger))
 	r.Use(AccessLog(deps.Logger, deps.Config.TrustedProxies))
@@ -76,6 +77,21 @@ func NewRouter(deps Dependencies, mountAPI func(r chi.Router)) http.Handler {
 	}
 
 	return r
+}
+
+// DecodedPath makes chi match on the decoded path. Browsers send the ":" of imported game ids as "%3A",
+// and chi would hand that raw text to the handlers, which then find no such game.
+func DecodedPath(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawPath != "" {
+			u := *r.URL
+			u.RawPath = ""
+			r2 := *r
+			r2.URL = &u
+			r = &r2
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // NewHTTPServer builds an http.Server with defensive timeouts against slowloris and resource exhaustion.

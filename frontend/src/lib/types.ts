@@ -56,6 +56,15 @@ export interface Game {
 }
 
 export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
+/** A puzzle from one of the player's own mistakes. Only its owner ever sees it. */
+export interface OwnPuzzle extends Puzzle {
+  gameId: string; ply: number; mistake: 'mistake' | 'miss' | 'blunder'; playedSan: string;
+  opponentId: string; opponentName?: string; playedAt: string;
+  attempts: number;
+  /** The latest attempt was a clean solve. */
+  solved: boolean;
+  lastAttemptAt?: string;
+}
 export interface PuzzleAttempt {
   id?: number;
   puzzleId: string; mode: 'rated' | 'daily' | 'rush' | 'custom';

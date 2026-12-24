@@ -382,6 +382,37 @@
   .board-layout { gap: 8px; }
   .board-panel > .card { border-radius: 0; border-left: 0; border-right: 0; padding: 14px 16px; gap: 12px; }
   .board-panel .h2 { font-size: 20px; }
+  /* Show the instruction above the board and the action immediately below it. */
+  .board-layout:has(.puzzle-action) {
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+  .board-layout:has(.puzzle-action) .board-col { align-self: center; order: -2; }
+  .board-panel:has(.puzzle-action),
+  .board-panel > .card:has(.puzzle-action),
+  .board-panel .puzzle-result { display: contents; }
+  .board-panel > .card:has(.puzzle-action) > :not(.puzzle-result),
+  .board-panel .puzzle-result > * { margin-inline: 14px; }
+  .board-panel .puzzle-coach:has(~ .puzzle-result) { display: none; }
+  .board-panel:has(.puzzle-action) :is(.puzzle-coach, .puzzle-outcome) {
+    order: -3;
+    align-items: center;
+    min-height: 48px;
+  }
+  .board-panel:has(.puzzle-action) .puzzle-nav { justify-content: space-between; }
+  .board-panel .own-nav details { margin-inline: auto; }
+  .board-panel:has(.puzzle-action) :is(.puzzle-coach, .puzzle-outcome) { gap: 8px; }
+  .puzzle-coach > :first-child, .puzzle-outcome > img { width: 36px !important; height: 36px !important; }
+  .puzzle-coach .bubble {
+    flex: 0 1 auto;
+    border-radius: 3px 10px 10px 10px;
+    padding: 5px 10px;
+    font-size: clamp(15px, 4.1vw, 16px);
+    font-weight: 800;
+    line-height: 1.18;
+  }
+  .board-panel .puzzle-action { order: -1; min-height: 48px; margin-top: 4px; }
   .play-chat { height: 150px; }
   .play-moves { height: 96px; }
   .play-head { gap: 8px; }
