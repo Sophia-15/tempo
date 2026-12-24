@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { Card, CharacterAvatar, PrimaryButton } from '../components/ui';
 import AccountPanel from '../components/AccountPanel';
+import ProfileSettings from '../components/ProfileSettings';
+import ToggleRow from '../components/ToggleRow';
 import { loadChessComConnection, saveChessComConnection, type Connection } from '../lib/chesscom';
 import { loadLichessConnection, saveLichessConnection } from '../lib/lichess';
 import { CHARACTERS } from '../content/characters';
@@ -98,6 +100,7 @@ export default function Settings() {
 
       <div className="flex flex-col gap-5 max-w-[880px]">
         <AccountPanel />
+        <ProfileSettings />
 
         <Card className="flex flex-col gap-5">
           <h2 className="h2 !text-[22px]">{t.settings.profile}</h2>
@@ -219,21 +222,6 @@ function Choice({ on, children, ...rest }: React.ButtonHTMLAttributes<HTMLButton
     <button type="button" role="radio" aria-checked={on} className={`choice ${on ? 'on' : ''}`} {...rest}>
       {children}
     </button>
-  );
-}
-
-function ToggleRow({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-center gap-4">
-      <div className="flex-1 min-w-0">
-        <div className="font-extrabold text-[17px]">{label}</div>
-        {sub && <div className="text-[15px] text-muted">{sub}</div>}
-      </div>
-      <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}
-        className="switch disabled:cursor-not-allowed" onClick={() => !disabled && onChange(!on)}>
-        <span />
-      </button>
-    </div>
   );
 }
 

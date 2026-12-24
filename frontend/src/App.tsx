@@ -26,6 +26,8 @@ const loaders = {
   Analysis: () => import('./pages/Analysis'),
   Endgames: () => import('./pages/Endgames'),
   Tactics: () => import('./pages/Tactics'),
+  Players: () => import('./pages/Players'),
+  Profile: () => import('./pages/Profile'),
 };
 /** After a new release the old file names are gone: reload once to pick up the new ones. */
 const screen = (load: () => Promise<{ default: React.ComponentType }>) => lazy(() => load().catch((err) => {
@@ -47,6 +49,8 @@ const Settings = screen(loaders.Settings);
 const Analysis = screen(loaders.Analysis);
 const Endgames = screen(loaders.Endgames);
 const Tactics = screen(loaders.Tactics);
+const Players = screen(loaders.Players);
+const Profile = screen(loaders.Profile);
 
 const whenIdle = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
 
@@ -228,6 +232,8 @@ export default function App() {
         <Route path="/learn/analysis" element={<Analysis />} />
         <Route path="/characters" element={<Characters />} />
         <Route path="/progress" element={<Progress />} />
+        <Route path="/players" element={<Players />} />
+        <Route path="/u/:username" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/progress/settings" element={<Navigate to="/settings" replace />} />
         <Route path="*" element={<Home />} />

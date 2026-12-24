@@ -24,6 +24,7 @@ import (
 	"github.com/sophia/tempo-chess/backend/internal/platform/security"
 	"github.com/sophia/tempo-chess/backend/internal/platform/sqlite"
 	"github.com/sophia/tempo-chess/backend/internal/player"
+	"github.com/sophia/tempo-chess/backend/internal/profile"
 	"github.com/sophia/tempo-chess/backend/internal/puzzle"
 	"github.com/sophia/tempo-chess/backend/migrations"
 )
@@ -96,6 +97,7 @@ func run(logger *slog.Logger) error {
 	puzzleHandler := puzzle.NewHandler(cfg, puzzleStore, audit, logger)
 
 	ownPuzzleHandler := ownpuzzle.NewHandler(cfg, ownpuzzle.NewStore(db), audit, logger)
+	profileHandler := profile.NewHandler(cfg, profile.NewStore(db), audit, logger)
 
 	openingStore := opening.NewStore(db)
 	openingHandler := opening.NewHandler(cfg, openingStore, audit, logger)
@@ -131,6 +133,7 @@ func run(logger *slog.Logger) error {
 		gameHandler.Mount(api)
 		puzzleHandler.Mount(api)
 		ownPuzzleHandler.Mount(api)
+		profileHandler.Mount(api)
 		openingHandler.Mount(api)
 		lessonHandler.Mount(api)
 		chessComHandler.Mount(api)

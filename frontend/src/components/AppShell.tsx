@@ -1,7 +1,7 @@
 import Collapse from './Collapse';
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { House, Play, Puzzle, GraduationCap, ChartNoAxesColumn, ChevronDown, Menu, Settings, X } from 'lucide-react';
+import { House, Play, Puzzle, GraduationCap, ChartNoAxesColumn, ChevronDown, Menu, Settings, Users, X } from 'lucide-react';
 import { Logo, PlayerAvatar } from './ui';
 import GoogleSignIn from './GoogleSignIn';
 import ErrorBoundary from './ErrorBoundary';
@@ -9,7 +9,7 @@ import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { t } from '../content/strings';
 
-type Section = 'home' | 'play' | 'puzzles' | 'learn' | 'progress' | 'settings';
+type Section = 'home' | 'play' | 'puzzles' | 'learn' | 'progress' | 'players' | 'settings';
 
 const ITEMS: { id: Section; to: string; label: string; Icon: typeof House }[] = [
   { id: 'home', to: '/', label: t.nav.home, Icon: House },
@@ -17,6 +17,7 @@ const ITEMS: { id: Section; to: string; label: string; Icon: typeof House }[] = 
   { id: 'puzzles', to: '/puzzles', label: t.nav.puzzles, Icon: Puzzle },
   { id: 'learn', to: '/learn/openings', label: t.nav.learn, Icon: GraduationCap },
   { id: 'progress', to: '/progress', label: t.nav.progress, Icon: ChartNoAxesColumn },
+  { id: 'players', to: '/players', label: t.nav.players, Icon: Users },
 ];
 
 const SUB: Partial<Record<Section, { to: string; label: string; match: (p: string) => boolean }[]>> = {
@@ -35,6 +36,7 @@ export function sectionOf(path: string): Section {
   if (path.startsWith('/puzzles')) return 'puzzles';
   if (path.startsWith('/learn') || path.startsWith('/review')) return 'learn';
   if (path.startsWith('/progress')) return 'progress';
+  if (path.startsWith('/players') || path.startsWith('/u/')) return 'players';
   // Settings has its own button (the gear next to your name), not a place in the main list.
   if (path.startsWith('/settings')) return 'settings';
   return 'home';
