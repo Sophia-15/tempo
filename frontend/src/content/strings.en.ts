@@ -22,6 +22,7 @@ export const strings = {
     menu: 'Open menu', close: 'Close menu',
   },
   common: {
+    pages: 'Pages', prevPage: 'Previous page', nextPage: 'Next page', pageOf: (i: number, n: number) => `Page ${i} of ${n}`,
     you: 'You', newGame: 'New game', next: 'Next', back: 'Back', reset: 'Reset', hint: 'Hint', best: 'Best',
     loading: 'Loading', yourMove: 'Your move', continue: 'Continue', start: 'Start', close: 'Close', retry: 'Try again',
     crashed: 'This screen hit a snag.', reload: 'Reload',
@@ -134,7 +135,7 @@ export const strings = {
     },
   },
   review: {
-    startReview: 'Start review', analysing: 'Otto is studying the game…',
+    analysing: 'Otto is studying the game…',
     accuracy: 'accuracy', showBest: 'Show best', hideBest: 'Hide best', next: 'Next', finish: 'Finish',
     equal: 'Equal', filters: 'Filters', breakdown: 'Move ratings',
     performance: 'Game rating',
@@ -164,16 +165,20 @@ export const strings = {
     unrated: 'Imported games never change your Tempo rating.',
     verb: { played: 'played', drew: 'drew with', beat: 'beat', lost: 'lost to' },
     resultShort: { won: 'Won', draw: 'Draw', lost: 'Lost' },
-    story: (o: { open: boolean; draw: boolean; won: boolean; opp: string; n: number; how: string; brilliant: string | null; blunders: number }) => {
-      let s = o.open ? `An unfinished game with ${o.opp}, ${moves(o.n)} long.`
-        : o.draw ? `A draw ${o.how} with ${o.opp} after ${moves(o.n)}.`
-        : o.won ? `Hoo! You beat ${o.opp} ${o.how} in ${moves(o.n)}.`
-        : `${o.opp} won ${o.how} after ${moves(o.n)}.`;
-      if (o.brilliant) s += ` Your ${o.brilliant} was brilliant.`;
-      else if (o.blunders === 0 && o.won) s += ' Not a single blunder.';
-      else if (o.blunders > 0) s += ` ${o.blunders === 1 ? 'One blunder' : `${o.blunders} blunders`} to look at.`;
-      return `${s} Let's see how it happened.`;
+    title: { won: 'You won!', lostOnTime: 'You lost on time', lost: 'You lost', draw: 'It’s a draw', open: 'Unfinished game' },
+    /** `missed` and `good` count the puzzles by where they came from; null while they are not known. */
+    story: (o: { mated: boolean; won: boolean; n: number; how: string | null; puzzles: { missed: number; good: number } | null }) => {
+      let s = o.mated && o.won ? `Checkmate in ${moves(o.n)}.` : o.how ? `It ended ${o.how} after ${moves(o.n)}.` : `${moves(o.n)} so far.`;
+      if (!o.puzzles) return s;
+      const { missed, good } = o.puzzles;
+      if (missed) s += missed === 1 ? ' One chance got away' : ` ${missed === 2 ? 'Two' : missed} chances got away`;
+      if (good) s += `${missed ? ', and ' : ' '}${good === 1 ? (missed ? 'one of your moves is' : 'One of your moves is') : `${good === 2 ? (missed ? 'two' : 'Two') : good} of your moves are`} worth remembering.`;
+      else if (missed) s += missed === 1 ? '. It is worth another look.' : '. They are worth another look.';
+      return s;
     },
+    movePlayed: (n: number, who: string | null, san: string) => (who ? `Move ${n}, ${who} played ${san}` : `Move ${n}, you played ${san}`),
+    reviewGame: 'Review the game', details: 'Details',
+    whichName: 'Which one is you?', sideUnknown: (n: number, total: number) => `${n} of ${total} games don’t have that name. They will be shown from White’s side.`,
   },
   ratings: {
     book: 'Book', forced: 'Forced', brilliant: 'Brilliant', great: 'Great', best: 'Best', excellent: 'Excellent', good: 'Good',
@@ -288,34 +293,72 @@ export const strings = {
     credit: 'Puzzles from the Lichess puzzle database (CC0).',
   },
   ownPuzzles: {
-    title: 'From your games', sub: 'Your own mistakes, now as puzzles',
-    private: 'Only you can see these puzzles.',
+    title: 'From your games', sub: 'Your missed chances and best moves',
+    intro: 'After every game, Tempo turns your missed chances and best moves into puzzles. Only you can see them.',
     toSolve: (n: number): string => (n === 1 ? 'puzzle to solve' : 'puzzles to solve'),
-    allSolved: 'All puzzles solved!',
+    // The card on top
+    fresh: (n: number): string => (n === 1 ? '1 puzzle to solve' : `${n} puzzles to solve`),
+    fromGame: (name: string, date: string) => `From your game against ${name}, ${date}.`,
+    solveThem: (n: number): string => (n === 1 ? 'Solve it' : 'Solve them'),
+    forToday: (n: number): string => (n === 1 ? '1 puzzle for today' : `${n} puzzles for today`),
+    mix: 'A mix from your latest games, missed chances first.',
+    todayDone: 'That’s enough for today!', todayDoneSub: (n: number): string => (n === 1 ? '1 more puzzle is waiting whenever you like.' : `${n} more puzzles are waiting whenever you like.`),
+    allSolved: 'All puzzles solved!', allSolvedSub: 'Your next game will bring new ones.',
+    comeBack: 'Nothing left for today', comeBackSub: 'The puzzles you missed come back tomorrow.',
     again: 'Practice again',
-    empty: 'Play a game to find puzzles from your mistakes.', playGame: 'Play a game',
-    lookingFirst: 'Looking for your first puzzle…',
-    noneAtAll: 'No puzzles found so far.',
-    checkingNow: 'Checking now', waiting: 'Game queue',
-    checking: (name: string) => `Checking your game vs ${name}`,
-    waitingSub: 'Games are checked automatically while Puzzles is open. Pick one to check it first. Some games have no puzzle.',
-    paused: 'Solve a few puzzles to resume automatic checks, or pick a game now.',
-    retry: 'Try again', interrupted: 'Some games couldn’t be checked.',
-    openN: (n: number) => `${n} to solve`, solved: 'Solved',
-    preparing: 'Getting this game’s puzzles ready…', meanwhile: 'You can solve another one while this finishes.',
-    solveOther: (name: string) => `Solve the game vs ${name}`, nextGame: 'Next game',
-    solveMore: (n: number): string => (n === 1 ? 'Solve 1 more' : `Solve ${n} more`),
-    byGame: 'By game', versus: (name: string) => `vs ${name}`, solvedOf: (a: number, b: number) => `${a} of ${b} solved`,
+    searching: 'Checking your latest games…',
+    lookingFirst: 'Looking for your first puzzle…', lookingFirstSub: 'Tempo is checking your games, newest first.',
+    noneAtAll: 'No puzzles yet', noneAtAllSub: 'Your checked games had no moment with a single clear answer.',
+    empty: 'Play a game to get your first puzzles', emptySub: 'You can import games from Chess.com or Lichess too.', playGame: 'Play a game',
+    // No puzzles yet, but the last game ended in the player's checkmate
+    wonIn: (name: string, n: number) => `You beat ${name} in ${moves(n)}`,
+    keepTitle: 'Start with your checkmate', keepText: 'Your last game had no missed chance to practice, but the way you finished it is a good puzzle. Keep it?',
+    keepHereTitle: 'Keep your checkmate?', keepHere: 'This game had no missed chance to practice, but the way you finished it is a good puzzle.',
+    keep: 'Keep it as a puzzle', pickAnother: 'Pick another game',
+    // The list
+    filters: { all: 'All', open: 'To solve', solved: 'Solved' }, filterLabel: 'Which puzzles to show',
+    noMatch: { open: 'Nothing to solve right now.', solved: 'No solved puzzles yet.' },
+    review: 'Review', older: 'Want one from an older game?', pickGame: 'Pick a game',
+    move: (n: number) => `Move ${n}`,
+    kind: { missed: 'A chance you missed', found: 'You found this one', checkmate: 'Your checkmate' },
+    state: { new: 'New', solved: 'Solved', tomorrow: 'Back tomorrow', again: 'Try again' },
+    today: 'today',
+    // Names of games
+    beat: (name: string) => `You beat ${name}`, lostTo: (name: string) => `You lost to ${name}`,
+    drewWith: (name: string) => `You drew with ${name}`, played: (name: string) => `You played ${name}`,
+    timeClass: { ultrabullet: 'UltraBullet', bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', daily: 'Daily', correspondence: 'Correspondence' } as Record<string, string>,
+    // Solving
     count: (i: number, n: number) => `Puzzle ${i} of ${n}`,
-    played: (san: string) => `In the game you played ${san}. Find something better.`,
-    playedShort: (san: string) => `You played ${san} in the game.`,
-    seeInGame: 'See it in the game',
-    done: 'All done!', doneSub: (a: number, b: number) => `You solved ${a} of ${b} without help.`, finish: 'Finish',
-    inReview: 'Puzzles from this game', looking: 'Turning your mistakes into puzzles…',
-    none: 'No puzzles here: no mistake of yours had a single clear answer.',
-    solveN: (n: number) => (n === 1 ? 'Solve 1 puzzle' : `Solve ${n} puzzles`),
-    more: 'Show more', notSaved: 'This result could not be saved.',
-    failed: 'Could not load your puzzles. Try again in a moment.',
+    ask: {
+      missed: (san: string) => `You missed this one. What was better than ${san}?`,
+      found: 'You found this one in the game. Can you find it again?',
+      checkmate: 'You ended the game here. Find your checkmate.',
+    },
+    seeGame: 'See the game',
+    done: 'All done!', doneSub: (a: number, b: number) => `You solved ${a} of ${b} without help.`,
+    doneBack: 'The others come back tomorrow.', finish: 'Finish',
+    solveMore: (n: number): string => (n === 1 ? 'Solve 1 more' : `Solve ${n} more`),
+    preparing: 'Getting this game’s puzzles ready…',
+    // In the review
+    fromThis: (n: number): string => (n === 1 ? '1 puzzle from this game' : `${n} puzzles from this game`),
+    fromThisSub: (n: number): string => (n === 1 ? 'Already made for you. Tap it to see it on the board.' : 'Already made for you. Tap one to see it on the board.'),
+    looking: 'Looking for puzzles in this game…',
+    none: 'No fair puzzles in this game: no moment had a single clear answer.',
+    solveN: (n: number): string => (n === 1 ? 'Solve 1 puzzle' : `Solve ${n} puzzles`),
+    isPuzzle: 'This is one of your puzzles', solveNow: 'Solve it now', remove: 'Remove', removeLabel: (n: number) => `Remove the puzzle from move ${n}`,
+    removed: 'Puzzle removed.', undo: 'Undo', changeFailed: 'That didn’t work. Try again in a moment.',
+    nextMoment: 'Next puzzle moment',
+    slipped: 'This lets a chance slip away. One move here was much stronger.',
+    // In the list of games
+    puzzlesN: (n: number): string => (n === 1 ? '1 puzzle' : `${n} puzzles`),
+    noFair: 'No fair puzzles', checking: 'Checking', waiting: 'Up next', find: 'Find puzzles',
+    importedN: (g: number, p: number): string => `${g === 1 ? '1 game' : `${g} games`} imported. ${p === 1 ? '1 puzzle' : `${p} puzzles`} so far.`,
+    importedDone: (g: number, p: number): string => `${g === 1 ? '1 game' : `${g} games`} imported. ${p === 1 ? '1 puzzle' : p ? `${p} puzzles` : 'No puzzles'} found.`,
+    importedLooking: (g: number): string => `${g === 1 ? '1 game' : `${g} games`} imported.`,
+    importedStart: 'Looking for puzzles, newest games first.', importedMore: 'Still checking the last ones. You can start with these.',
+    importedEnd: 'For older or bullet games, press “Find puzzles”.',
+    notSaved: 'This result could not be saved.',
+    failed: 'Could not load your puzzles. Try again in a moment.', interrupted: 'Some games couldn’t be checked.', retry: 'Try again',
   },
   profiles: {
     title: 'Players', sub: 'Know someone’s username? Find their profile.',

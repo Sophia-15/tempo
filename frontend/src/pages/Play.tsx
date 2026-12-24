@@ -16,6 +16,7 @@ import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { usePrefs } from '../lib/prefs';
+import { usePrepareGame } from '../lib/puzzleFinder';
 import { evaluate, engine, botEngine, winChance, whiteCp, whiteMate, type EvalResult } from '../lib/engine';
 import { botMove } from '../lib/bots';
 import { loadEco, openingOf } from '../lib/eco';
@@ -104,6 +105,7 @@ export default function Play() {
   const [botError, setBotError] = useState<string | null>(null);
   const [hint, setHint] = useState<Arrow | null>(null);
   const [end, setEnd] = useState<EndState | null>(null);
+  usePrepareGame(end?.game?.id);
   const [showEnd, setShowEnd] = useState(false);
   const [confirmResign, setConfirmResign] = useState(false);
   const token = useRef(0);

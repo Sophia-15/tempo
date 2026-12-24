@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Puzzle } from 'lucide-react';
 import type { MoveRating } from '../lib/types';
 import RatingBadge from './RatingBadge';
 import { t } from '../content/strings';
@@ -6,8 +7,10 @@ import { t } from '../content/strings';
 export interface MoveItem { san: string; rating?: MoveRating }
 
 /** Rows of move number + white + black. `active` is the ply index (0-based) to highlight. */
-export default function MoveList({ moves, active, onPick, startsBlack = false, startNumber = 1, className = '', empty = t.a11y.noMoves }: {
+export default function MoveList({ moves, active, onPick, startsBlack = false, startNumber = 1, className = '', empty = t.a11y.noMoves, marked }: {
   moves: MoveItem[]; active?: number; onPick?: (i: number) => void; startsBlack?: boolean; startNumber?: number; className?: string; empty?: string;
+  /** Plies that are one of the player's puzzles. */
+  marked?: Set<number>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -35,6 +38,7 @@ export default function MoveList({ moves, active, onPick, startsBlack = false, s
         style={on ? { background: 'var(--coral-tint)', color: 'var(--coral-text)' } : undefined}>
         {m.rating && <RatingBadge rating={m.rating} size={22} />}
         <span className="truncate">{m.san}</span>
+        {marked?.has(idx) && <Puzzle size={17} className="shrink-0 text-[var(--sun-text)]" aria-label={t.ownPuzzles.isPuzzle} />}
       </button>
     );
   };

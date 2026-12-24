@@ -159,6 +159,8 @@
 /* Clear of the button's rounded corner: his wings reach about 10px past his box. */
 .puzzle-coach > svg { margin-right: 24px; }
 .coach-words { flex: 1; min-width: 0; align-self: center; }
+/* The line over the headline: which puzzle of the set this is. */
+.coach-kicker { margin-bottom: 2px; font-size: 16px; line-height: 1.25; color: var(--muted); }
 .coach-title { font-family: var(--font-display); font-size: 28px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
 .coach-title.good { color: var(--good-text); }
 .coach-title.bad { color: var(--bad-text); }
@@ -289,6 +291,58 @@
 @media (min-width: 1100px) and (max-height: 710px) {
   .board-panel > .review-panel { gap: 8px; }
   .review-coach .bubble { height: 148px; }
+}
+/* The summary lists what matters first; the list of ratings opens on demand. */
+.review-details summary::-webkit-details-marker { display: none; }
+.review-moves button[data-active="true"] { background: var(--cobalt-tint) !important; color: var(--ink) !important; box-shadow: inset 0 0 0 2px var(--cobalt); }
+
+/* ---------- Puzzles from the player's games ---------- */
+/* One puzzle on the summary of a game */
+.own-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; border-radius: 10px; background: var(--card-soft); box-shadow: inset 0 0 0 2px transparent; transition: box-shadow 150ms ease; }
+.own-row[data-on="true"] { box-shadow: inset 0 0 0 2px var(--cobalt); }
+.own-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 9px; text-align: left; cursor: pointer; border-radius: 10px; }
+.own-row-x { flex-shrink: 0; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.own-row-x:hover { background: var(--hover); color: var(--ink); }
+/* A game's puzzles in the library: three across, or one under the other with the board on the side */
+.own-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.own-tile { display: flex; flex-direction: column; gap: 12px; height: 100%; padding: 14px; border-radius: 10px; background: var(--card-soft); color: var(--ink); text-decoration: none; box-shadow: inset 0 0 0 2px transparent; transition: box-shadow 150ms ease; }
+.own-tile:hover { box-shadow: inset 0 0 0 2px var(--line-strong); }
+.own-tile > :last-child { flex: none; }
+.own-tile-board { width: 200px; max-width: 100%; margin-inline: auto; }
+@media (max-width: 767px) {
+  .own-tiles { grid-template-columns: 1fr; gap: 12px; }
+  .own-tile { flex-direction: row; align-items: center; }
+  .own-tile > :last-child { flex: 1; }
+  .own-tile-board { width: 96px; flex-shrink: 0; margin: 0; }
+}
+/* Solving: the headline stands on its own over the card, with Otto behind the card's edge */
+.own-solve .puzzle-coach { margin-bottom: 0; }
+.own-solve .coach-words { padding-bottom: 14px; }
+@media (min-width: 1100px) {
+  .board-layout:has(.own-solve) { align-items: center; min-height: calc(100dvh - 40px); }
+}
+/* Short laptop screens: keep the buttons in view */
+@media (min-width: 1100px) and (max-height: 860px) {
+  .own-row-main { padding: 6px; }
+  .own-row-main > :first-child { width: 58px; }
+  .review-panel:has(.puzzle-moment) .review-graph, .review-panel:has(.puzzle-moment) .review-pause { display: none; }
+  .review-panel:has(.puzzle-moment) .review-coach .bubble { height: 150px; }
+}
+/* The steps of a set */
+.own-steps { display: flex; gap: 6px; }
+.own-steps > span { flex: 1; height: 10px; border-radius: 999px; background: var(--track); }
+.own-steps > .done, .own-steps > .now { background: var(--ink); }
+/* A game in the list: the link covers the row, the puzzle button sits over it */
+.game-row { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 18px; transition: background-color 150ms ease; }
+.game-row:hover { background: var(--card-soft); }
+.game-row-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.game-row-end { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+.game-row-end > a, .game-row-end > button { position: relative; z-index: 1; }
+.game-row-puzzles { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-radius: 8px; background: var(--sun-tint); color: var(--ink); font-size: 16px; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.game-row-puzzles:hover { box-shadow: inset 0 0 0 2px var(--sun); }
+@media (max-width: 639px) {
+  .game-row { flex-wrap: wrap; row-gap: 10px; }
+  .game-row-end { width: 100%; justify-content: flex-start; padding-left: 0; }
 }
 /* Match the slider's active track to the full graph width. */
 .eval-scrubber { appearance: none; }
@@ -425,8 +479,11 @@
   .board-panel > .card:has(.puzzle-action) { display: contents; }
   .board-panel > .card:has(.puzzle-action) > * { margin-inline: 14px; }
   .board-panel:has(.puzzle-action) .puzzle-coach { order: -3; min-height: 92px; margin-bottom: -10px; }
-  .board-panel:has(.puzzle-action) .puzzle-nav { justify-content: space-between; }
-  .board-panel .own-nav details { margin-inline: auto; }
+  /* Own puzzles: the same order, with the steps of the set between the board and the action. */
+  .own-solve, .board-panel .own-solve > .card { display: contents; }
+  .own-solve > .puzzle-coach, .own-solve > .card > * { margin-inline: 14px; }
+  .own-solve .own-steps { order: -1; margin-top: 4px; }
+  .own-solve .own-from { margin-top: 4px; }
   .puzzle-coach > svg { margin-right: 0; }
   .coach-title { font-size: clamp(26px, 8vw, 34px); }
   .coach-line { margin-top: 3px; font-size: clamp(14px, 4.1vw, 17px); }

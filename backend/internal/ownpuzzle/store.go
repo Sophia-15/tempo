@@ -28,13 +28,16 @@ var (
 	ErrNotFound   = errors.New("not found")
 	ErrValidation = errors.New("validation error")
 
-	uciRe   = regexp.MustCompile(`^[a-h][1-8][a-h][1-8][qrbn]?$`)
-	fenRe   = regexp.MustCompile(`^[pnbrqkPNBRQK1-8/]{15,80} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) \d{1,3} \d{1,4}$`)
-	sanRe   = regexp.MustCompile(`^[a-hKQRBNOx1-8=+#-]{2,10}$`)
+	uciRe = regexp.MustCompile(`^[a-h][1-8][a-h][1-8][qrbn]?$`)
+	fenRe = regexp.MustCompile(`^[pnbrqkPNBRQK1-8/]{15,80} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) \d{1,3} \d{1,4}$`)
+	sanRe = regexp.MustCompile(`^[a-hKQRBNOx1-8=+#-]{2,10}$`)
+	// kinds: a chance the player missed, a good move they found, or the checkmate that ended the game.
+	kinds = []string{"mistake", "miss", "blunder", "found", "checkmate"}
+
 	themeRe = regexp.MustCompile(`^[a-zA-Z0-9]{1,32}$`)
 )
 
-// NewPuzzle is one puzzle found by the client while reviewing a game.
+// NewPuzzle is one puzzle found by the client while reviewing a game. Mistake holds its kind (see kinds).
 type NewPuzzle struct {
 	Ply       int      `json:"ply"`
 	FEN       string   `json:"fen"`
@@ -52,6 +55,10 @@ type Puzzle struct {
 	OpponentID    string  `json:"opponentId"`
 	OpponentName  string  `json:"opponentName,omitempty"`
 	PlayedAt      string  `json:"playedAt"`
+	Result        string  `json:"result"`
+	EndReason     string  `json:"endReason"`
+	Source        string  `json:"source"`
+	TimeClass     string  `json:"timeClass,omitempty"`
 	Attempts      int     `json:"attempts"`
 	Solved        bool    `json:"solved"`
 	LastAttemptAt *string `json:"lastAttemptAt,omitempty"`
@@ -75,7 +82,8 @@ func NewStore(db *sqlite.DB) *Store {
 const selectPuzzles = `
 	SELECT op.id, op.game_id, op.ply, op.fen, op.moves_json, op.themes_json, op.mistake, op.played_san,
 	       op.attempts, op.solved, op.last_attempt_at, g.opponent_id,
-	       COALESCE(CASE g.player_color WHEN 'w' THEN g.black_name ELSE g.white_name END, ''), g.played_at
+	       COALESCE(CASE g.player_color WHEN 'w' THEN g.black_name ELSE g.white_name END, ''), g.played_at,
+	       g.result, g.end_reason, g.source, COALESCE(g.time_class, '')
 	FROM own_puzzles op
 	JOIN games g ON g.id = op.game_id
 	WHERE op.user_id = ?`
@@ -95,6 +103,7 @@ func (s *Store) query(ctx context.Context, q string, args ...any) ([]Puzzle, err
 		if err := rows.Scan(
 			&p.ID, &p.GameID, &p.Ply, &p.FEN, &movesRaw, &themesRaw, &p.Mistake, &p.PlayedSAN,
 			&p.Attempts, &p.Solved, &last, &p.OpponentID, &p.OpponentName, &p.PlayedAt,
+			&p.Result, &p.EndReason, &p.Source, &p.TimeClass,
 		); err != nil {
 			return nil, err
 		}
@@ -208,6 +217,20 @@ func (s *Store) SaveForGame(ctx context.Context, userID, gameID string, list []N
 	})
 }
 
+// Delete removes one puzzle. Its game stays marked as searched, so the puzzle does not come back.
+func (s *Store) Delete(ctx context.Context, userID, id string) error {
+	return s.db.WithWriteTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM own_puzzles WHERE id = ? AND user_id = ?`, id, userID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // RecordAttempt saves the result. It is practice: no rating and no points, but a solve counts for the streak.
 func (s *Store) RecordAttempt(ctx context.Context, userID, id string, solved, usedHint bool) (*AttemptResult, error) {
 	now := time.Now().UTC()
@@ -253,8 +276,8 @@ func validate(p NewPuzzle) error {
 		return fmt.Errorf("%w: invalid move", ErrValidation)
 	case len(p.Themes) > 8 || slices.ContainsFunc(p.Themes, func(t string) bool { return !themeRe.MatchString(t) }):
 		return fmt.Errorf("%w: invalid themes", ErrValidation)
-	case p.Mistake != "mistake" && p.Mistake != "miss" && p.Mistake != "blunder":
-		return fmt.Errorf("%w: invalid mistake kind", ErrValidation)
+	case !slices.Contains(kinds, p.Mistake):
+		return fmt.Errorf("%w: invalid puzzle kind", ErrValidation)
 	case !sanRe.MatchString(p.PlayedSAN):
 		return fmt.Errorf("%w: invalid playedSan", ErrValidation)
 	}

@@ -1,26 +1,34 @@
-// Finds puzzles in the player's games by itself while a puzzle screen that shows them is open, newest game
-// first, so there is something to solve before the player asks. A game the player picks jumps the queue.
-import { useEffect } from 'react';
+// Finds puzzles in the player's games by itself while a screen that shows them is open, newest game first,
+// so there is something to solve before the player asks. A game the player picks jumps the queue.
+import { useCallback, useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { useAuth } from './auth';
-import { loadOwnPuzzles, preparePuzzles } from './ownPuzzles';
+import type { ReviewMove } from './classify';
+import { deletePuzzle, loadGamePuzzles, loadOwnPuzzles, preparePuzzles, savePuzzles, searchGame, type Found } from './ownPuzzles';
 import { useStore } from './store';
-import type { OwnPuzzle } from './types';
+import type { Game, OwnPuzzle } from './types';
 
-/** With this many puzzles waiting, the search rests until some are solved: it keeps the processor busy. */
-const ENOUGH = 20;
+/** Of the imported games, only this many (the newest) are checked without being asked. */
+const AUTO_IMPORTED = 20;
 
 interface Finder {
   puzzles: OwnPuzzle[] | null;
   /** Games not checked yet, newest first. */
   unchecked: string[];
+  /** The ones of those that are checked without being asked. */
+  auto: string[];
+  /** Games the player asked for, next in line. */
+  wanted: string[];
   current: { id: string; progress: number } | null;
   /** Games checked in this visit that gave nothing. */
   outcome: Record<string, 'none' | 'failed'>;
   failed: boolean;
+  /** The games of the last import, for the news on the list of games. */
+  imported: string[];
 }
 
-const useFinder = create<Finder>(() => ({ puzzles: null, unchecked: [], current: null, outcome: {}, failed: false }));
+const EMPTY: Finder = { puzzles: null, unchecked: [], auto: [], wanted: [], current: null, outcome: {}, failed: false, imported: [] };
+const useFinder = create<Finder>(() => EMPTY);
 const { getState: get, setState: set } = useFinder;
 
 let users = 0;
@@ -29,34 +37,61 @@ let owner = '';
 let epoch = 0;
 let loads = 0;
 let running = false;
-let wanted: string | null = null;
+/** Goes up when the copy changes, so an answer that left the server before the change is asked for again. */
+let changes = 0;
+
+/** Bullet games are mostly slips of the clock, so they are only checked when asked. */
+function isBullet(g: Game): boolean {
+  const c = g.imported?.timeClass;
+  if (c) return /bullet/i.test(c);
+  const m = g.timeControl?.match(/^(\d+)(?:\+(\d+))?$/);
+  return !!m && Number(m[1]) + 40 * Number(m[2] ?? 0) < 180;
+}
+
+/** Every game played on Tempo and the newest imported ones. */
+function automatic(games: Game[]): Set<string> {
+  const imported = games.filter((g) => g.imported && !isBullet(g)).slice(0, AUTO_IMPORTED);
+  return new Set([...games.filter((g) => !g.imported), ...imported].map((g) => g.id));
+}
 
 async function load(who: string): Promise<void> {
   if (who !== owner) {
     owner = who;
     epoch++;
-    wanted = null;
-    set({ puzzles: null, unchecked: [], current: null, outcome: {}, failed: false });
-  } else if (running) return;
-  const n = ++loads;
+    set(EMPTY);
+  }
+  const n = ++loads, c = changes;
   try {
     const { puzzles, pendingGames } = await loadOwnPuzzles();
     if (n !== loads) return;
+    if (c !== changes) return void load(who);
     const { outcome } = get();
     const pending = new Set(pendingGames);
-    const games = useStore.getState().games;
+    const games = [...useStore.getState().games].sort((a, b) => b.playedAt.localeCompare(a.playedAt));
     const listed = new Set(games.map((g) => g.id));
-    const unchecked = [...games]
-      .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
+    const unchecked = games
       .filter((g) => pending.has(g.id) || (!g.review && !g.reviewSummary))
       .map((g) => g.id)
       .concat(pendingGames.filter((id) => !listed.has(id)))
       .filter((id) => !outcome[id]);
-    set({ puzzles, unchecked, failed: false });
+    const auto = automatic(games);
+    set({ puzzles, unchecked, auto: unchecked.filter((id) => auto.has(id)), failed: false });
     void work();
   } catch {
     if (n === loads) set({ failed: true });
   }
+}
+
+const without = (list: string[], id: string) => list.filter((x) => x !== id);
+
+/** Puts what is known about one game's puzzles in the finder's copy. */
+function adopt(gameId: string, puzzles: OwnPuzzle[]): void {
+  changes++;
+  const all = get().puzzles;
+  set({
+    unchecked: without(get().unchecked, gameId), auto: without(get().auto, gameId),
+    ...(all && { puzzles: [...all.filter((p) => p.gameId !== gameId), ...puzzles] }),
+  });
 }
 
 async function work(): Promise<void> {
@@ -65,10 +100,9 @@ async function work(): Promise<void> {
   const e = epoch;
   let errors = 0;
   while (users > 0 && epoch === e && get().puzzles) {
-    const ready = get().puzzles!.filter((p) => !p.solved).length;
-    const id: string | undefined = wanted ?? (ready < ENOUGH ? get().unchecked[0] : undefined);
+    const id: string | undefined = get().wanted[0] ?? get().auto[0];
     if (!id) break;
-    const alive = () => users > 0 && epoch === e && (wanted === null || wanted === id);
+    const alive = () => users > 0 && epoch === e && (!get().wanted.length || get().wanted[0] === id);
     set({ current: { id, progress: 0 } });
     let found: OwnPuzzle[] | null = null;
     let broke = false;
@@ -78,14 +112,11 @@ async function work(): Promise<void> {
     if (epoch !== e) break;
     // Stopped halfway: the positions already searched are cached, so going back to it is quick.
     if (!broke && !found && !alive()) continue;
-    if (wanted === id) wanted = null;
     const { [id]: _, ...outcome } = get().outcome;
     if (!found?.length) outcome[id] = found ? 'none' : 'failed';
-    set({
-      outcome,
-      unchecked: get().unchecked.filter((x) => x !== id),
-      puzzles: found ? [...get().puzzles!.filter((p) => p.gameId !== id), ...found] : get().puzzles,
-    });
+    set({ outcome, wanted: without(get().wanted, id) });
+    if (found) adopt(id, found);
+    else set({ unchecked: without(get().unchecked, id), auto: without(get().auto, id) });
     errors = found ? 0 : errors + 1;
     if (errors >= 3) { set({ failed: true }); break; }
   }
@@ -100,32 +131,112 @@ export function retrySearch(): void {
   void load(owner);
 }
 
-/** Checks this game next. */
-export function wantPuzzles(gameId: string): void {
+/** Checks this game before the automatic ones; with `first`, before any other the player asked for. */
+export function wantPuzzles(gameId: string, first = false): void {
   const { [gameId]: _, ...outcome } = get().outcome;
-  set({ outcome, failed: false });
-  wanted = gameId;
+  const rest = without(get().wanted, gameId);
+  set({ outcome, failed: false, wanted: first ? [gameId, ...rest] : [...rest, gameId] });
   void work();
+}
+
+/** Games just came in: look at them, and remember them for the news on the list. */
+export function gamesImported(ids: string[]): void {
+  if (!ids.length) return;
+  set({ imported: ids });
+  void load(owner);
 }
 
 /** Keeps the finder's copy in step with a try the player just made. */
 export function markTried(id: string, solved: boolean): void {
+  changes++;
   const { puzzles } = get();
   if (!puzzles) return;
   set({ puzzles: puzzles.map((p) => (p.id === id ? { ...p, attempts: p.attempts + 1, solved, lastAttemptAt: new Date().toISOString() } : p)) });
-  void work();
+}
+
+/** Adds a puzzle the player chose to keep. Returns all of the game's puzzles. */
+export async function keepPuzzle(game: Game, found: Found): Promise<OwnPuzzle[]> {
+  const puzzles = await savePuzzles(game, [found]);
+  adopt(game.id, puzzles);
+  return puzzles;
+}
+
+export async function removePuzzle(p: OwnPuzzle): Promise<void> {
+  await deletePuzzle(p.id);
+  changes++;
+  const { puzzles } = get();
+  if (puzzles) set({ puzzles: puzzles.filter((x) => x.id !== p.id) });
+}
+
+export type GameCheck = { is: 'ready'; puzzles: OwnPuzzle[] } | { is: 'checking' | 'waiting' | 'none' | 'ask' };
+
+/** What the list of games says about each game's puzzles. Null while that is not known yet. */
+export function checkOf(f: Finder, byGame: Map<string, OwnPuzzle[]>, id: string): GameCheck | null {
+  if (!f.puzzles) return null;
+  const puzzles = byGame.get(id);
+  if (puzzles?.length) return { is: 'ready', puzzles };
+  if (f.current?.id === id) return { is: 'checking' };
+  if (f.outcome[id] === 'failed') return { is: 'ask' };
+  if (f.wanted.includes(id) || (f.auto.includes(id) && !f.failed)) return { is: 'waiting' };
+  return { is: f.unchecked.includes(id) ? 'ask' : 'none' };
+}
+
+/** Runs the search for as long as the screen is open. `gameId` is checked first. */
+function useSearch(on: boolean, gameId?: string) {
+  const ready = useAuth((s) => s.status !== 'loading');
+  const who = useStore((s) => `${s.mode}:${s.player.id}`);
+  useEffect(() => {
+    if (!ready || !on) return;
+    users++;
+    void load(who);
+    if (gameId) wantPuzzles(gameId, true);
+    return () => { users--; };
+  }, [ready, who, on, gameId]);
 }
 
 /** The player's puzzles, with the search going on for as long as the screen is open. */
 export function usePuzzleFinder(): Finder {
-  const state = useFinder();
-  const ready = useAuth((s) => s.status !== 'loading');
-  const who = useStore((s) => `${s.mode}:${s.player.id}`);
+  useSearch(true);
+  return useFinder();
+}
+
+/** Starts on a game right after its last move, so its puzzles are there when the summary opens. */
+export function usePrepareGame(gameId: string | undefined): void {
+  useSearch(!!gameId, gameId);
+}
+
+export interface GamePuzzles {
+  status: 'searching' | 'ready' | 'failed'; puzzles: OwnPuzzle[]; progress: number;
+  remove: (p: OwnPuzzle) => Promise<void>;
+  keep: (f: Found) => Promise<void>;
+}
+
+/** The puzzles of the game under review. The first time, it looks for them once the review is done. */
+export function useGamePuzzles(game: Game | null | undefined, moves: ReviewMove[] | null): GamePuzzles {
+  const [state, setState] = useState<Pick<GamePuzzles, 'status' | 'puzzles' | 'progress'>>({ status: 'searching', puzzles: [], progress: 0 });
   useEffect(() => {
-    if (!ready) return;
-    users++;
-    void load(who);
-    return () => { users--; };
-  }, [ready, who]);
-  return state;
+    if (!game || !moves) return;
+    let on = true;
+    const run = async () => {
+      const known = await loadGamePuzzles(game.id);
+      if (known.extracted) return known.puzzles;
+      const found = await searchGame(game, moves, () => on, (progress) => { if (on) setState((s) => ({ ...s, progress })); });
+      if (found) adopt(game.id, found);
+      return found;
+    };
+    run()
+      .then((puzzles) => { if (on && puzzles) setState({ status: 'ready', puzzles, progress: 1 }); })
+      .catch(() => { if (on) setState((s) => ({ ...s, status: 'failed' })); });
+    return () => { on = false; };
+  }, [game, moves]);
+  const remove = useCallback(async (p: OwnPuzzle) => {
+    await removePuzzle(p);
+    setState((s) => ({ ...s, puzzles: s.puzzles.filter((x) => x.id !== p.id) }));
+  }, []);
+  const keep = useCallback(async (f: Found) => {
+    if (!game) return;
+    const puzzles = await keepPuzzle(game, f);
+    setState((s) => ({ ...s, puzzles }));
+  }, [game]);
+  return { ...state, remove, keep };
 }

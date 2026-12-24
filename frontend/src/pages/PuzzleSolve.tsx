@@ -1,13 +1,12 @@
 import PuzzleRatingToggle from '../components/PuzzleRatingToggle';
 import BackLink from '../components/BackLink';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Heart, LoaderCircle, LockKeyhole, RotateCcw, X } from 'lucide-react';
+import { Heart, RotateCcw } from 'lucide-react';
 import Board, { LAND_MS, checkSquare, mateSquare, type BoardMove } from '../components/Board';
 import { Layout } from './Play';
-import { Card, Pill, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
-import { useAuth } from '../lib/auth';
+import { Card, Pill, PlayerAvatar, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
 import { IndeterminateBar, LoadingScreen } from '../components/Loading';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
@@ -17,12 +16,10 @@ import { isProvisional, ratePuzzle, speedOf, targetSeconds, type Speed } from '.
 import { dayKey } from '../lib/streak';
 import { playMoveSound, sound } from '../lib/sound';
 import type { Arrow, OwnPuzzle, Puzzle, PuzzleAttempt } from '../lib/types';
-import { practiceQueue } from '../lib/ownPuzzles';
-import { markTried, retrySearch, usePuzzleFinder, wantPuzzles } from '../lib/puzzleFinder';
-import { characterById } from '../content/characters';
-import { opponentOf } from '../lib/opponent';
-import { locale } from '../lib/i18n';
-import RatingBadge from '../components/RatingBadge';
+import { isMissed, mixedSet, practiceQueue, puzzleMoveNo, puzzleStart } from '../lib/ownPuzzles';
+import { markTried, usePuzzleFinder, wantPuzzles } from '../lib/puzzleFinder';
+import { OWN_RUN, gameOf, reviewUrl, runState, type OwnRunState } from '../components/OwnPuzzleBits';
+import OwnPuzzleLibrary from '../components/OwnPuzzleLibrary';
 import { usePrefs } from '../lib/prefs';
 import type { LandingCue } from '../lib/reactions';
 import OttoCoach from '../components/OttoCoach';
@@ -219,9 +216,12 @@ function useDelta(puzzle: Puzzle | null): [number | null, (delta: number) => voi
 export default function PuzzleSolve() {
   const { mode = 'rated' } = useParams();
   const [params] = useSearchParams();
+  const { state, key } = useLocation();
   if (mode === 'own') {
     const game = params.get('game');
-    return game ? <OwnGame key={game} gameId={game} fromReview={params.get('from') === 'review'} /> : <OwnPuzzles />;
+    if (game) return <OwnGame key={game} gameId={game} fromReview={params.get('from') === 'review'} />;
+    const set = state as Partial<OwnRunState> | null;
+    return set?.ownRun?.length ? <OwnSet key={key} ids={set.ownRun} back={set.puzzleBack ?? OWN_RUN} /> : <OwnPuzzleLibrary />;
   }
   const m = (['rated', 'daily', 'rush', 'custom', 'opening'].includes(mode) ? mode : 'rated') as Mode;
   if (m === 'opening') return <OpeningPuzzles />;
@@ -296,7 +296,7 @@ function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; 
  * Otto in the puzzle coach bubble: whose turn it is, then the result. Always a headline and a line in
  * a box of the same size, so nothing around it moves when the words change.
  */
-function Coach({ run, puzzle, note, speed }: { run: ReturnType<typeof useRunner>; puzzle: Puzzle; /** Said instead of the goal where there is room. */ note?: string; speed?: Speed }) {
+function Coach({ run, puzzle, kicker, note, speed }: { run: ReturnType<typeof useRunner>; puzzle: Puzzle; /** A small line over the headline. */ kicker?: string; /** Said instead of the goal. */ note?: string; speed?: Speed }) {
   const fx = usePrefs((s) => s.puzzleFx);
   const s = t.puzzles;
   const { done } = run;
@@ -313,12 +313,12 @@ function Coach({ run, puzzle, note, speed }: { run: ReturnType<typeof useRunner>
     title = t.common.hint;
     line = run.hintLevel === 1 ? s.hintPiece : s.hintArrow;
   } else {
-    const aim = s.aim(mateIn(puzzle));
-    line = note ? <><span className="sm:hidden">{aim}</span><span className="hidden sm:inline">{note}</span></> : aim;
+    line = note ?? s.aim(mateIn(puzzle));
   }
   return (
     <div className="puzzle-coach">
       <div className="coach-words" aria-live="polite">
+        {kicker && <p className="coach-kicker">{kicker}</p>}
         {/* A new key replays the entrance, so the eye is called each time there is something new to read. */}
         <div key={`${tone}-${title}-${run.hintLevel}`} className={tone === 'turn' ? undefined : 'coach-swap'}>
           <p className={`coach-title ${tone}`}>{title}</p>
@@ -359,18 +359,6 @@ function PlayerPuzzleRating({ delta }: { delta?: number | null }) {
       {rating.value}{isProvisional(rating) ? '?' : ''}
       {typeof delta === 'number' && <span role="status" className="rating-change" style={{ color: delta < 0 ? 'var(--bad-text)' : delta > 0 ? 'var(--good-text)' : undefined }}>{t.puzzles.ratingDelta(delta)}</span>}
     </Stat>
-  );
-}
-
-/** The phone's Back gesture is enough when this puzzle was opened from its parent. */
-function PuzzleBack({ to, label, onClick }: { to: string; label: string; onClick?: () => void }) {
-  const { state } = useLocation();
-  return (
-    <div className={state?.puzzleBack === to ? 'hidden sm:block' : undefined}>
-      {onClick
-        ? <button type="button" onClick={onClick} aria-label={label} className="grid size-12 place-items-center rounded-lg hover:bg-[var(--hover)]"><ArrowLeft aria-hidden /></button>
-        : <BackLink to={to} label={label} />}
-    </div>
   );
 }
 
@@ -812,13 +800,6 @@ function OpeningPuzzles() {
   );
 }
 
-const opponentName = (p: OwnPuzzle) => p.opponentName || characterById(p.opponentId).first;
-
-const ownGameUrl = (id: string) => `/puzzles/own?game=${encodeURIComponent(id)}`;
-/** The next game with something left to solve, other than `gameId`. */
-const nextOpen = (all: OwnPuzzle[] | null, gameId: string) =>
-  practiceQueue((all ?? []).filter((p) => !p.solved && p.gameId !== gameId)).sort((a, b) => b.playedAt.localeCompare(a.playedAt))[0];
-
 /** One game's puzzles, started right away. A game not checked yet goes to the front of the line. */
 function OwnGame({ gameId, fromReview }: { gameId: string; fromReview: boolean }) {
   const { puzzles, current, outcome, failed } = usePuzzleFinder();
@@ -826,177 +807,60 @@ function OwnGame({ gameId, fromReview }: { gameId: string; fromReview: boolean }
   const [round, setRound] = useState(0);
   const asked = useRef(false);
   const s = t.ownPuzzles;
-  const back = fromReview ? { to: `/review/${encodeURIComponent(gameId)}`, label: t.nav.review } : { to: '/puzzles/own', label: s.title };
+  const back = fromReview ? { to: reviewUrl(gameId), label: t.nav.review } : { to: OWN_RUN, label: s.title };
 
   useEffect(() => {
     if (queue || !puzzles) return;
     const mine = puzzles.filter((p) => p.gameId === gameId);
     if (mine.length) setQueue(practiceQueue(mine));
-    else if (!asked.current) { asked.current = true; wantPuzzles(gameId); }
+    else if (!asked.current) { asked.current = true; wantPuzzles(gameId, true); }
   }, [queue, puzzles, gameId]);
 
-  const next = nextOpen(puzzles, gameId);
   if (queue) {
-    return <OwnRun key={round} queue={queue} back={back} next={next && { to: ownGameUrl(next.gameId), label: s.nextGame }}
+    return <OwnRun key={round} queue={queue} all={puzzles} back={back}
       onAgain={() => { setQueue(practiceQueue((puzzles ?? []).filter((p) => p.gameId === gameId))); setRound((n) => n + 1); }} />;
   }
   const result = asked.current ? outcome[gameId] ?? (failed ? 'failed' : undefined) : failed ? 'failed' : undefined;
   const progress = current?.id === gameId ? current.progress : 0;
   return (
     <div className="flex flex-col gap-5">
-      <OwnHeader back={back} />
+      <header className="flex items-center gap-1 -ml-3">
+        <BackLink to={back.to} label={back.label} />
+        <h1 className="h1">{s.title}</h1>
+      </header>
       <Card className="flex items-center gap-6 flex-wrap">
         <Tico mood={result ? 'oops' : 'think'} size={96} />
         <div role="status" className="flex-1 min-w-0 basis-[240px] flex flex-col gap-3">
           <p className="text-[18px] font-extrabold">{!result ? s.preparing : result === 'none' ? s.none : s.failed}</p>
-          {!result && (progress > 0 ? <ProgressBar value={progress} color="var(--cobalt)" /> : <IndeterminateBar color="var(--cobalt)" />)}
-          {!result && next && <p className="text-[15px] text-muted">{s.meanwhile}</p>}
+          {!result && (progress > 0 ? <ProgressBar value={progress} color="var(--coral)" /> : <IndeterminateBar color="var(--coral)" />)}
         </div>
-        {next
-          ? <PrimaryButton color="cobalt" to={ownGameUrl(next.gameId)}>{s.solveOther(opponentName(next))}</PrimaryButton>
-          : result && <SecondaryButton to={back.to}>{back.label}</SecondaryButton>}
+        {result && <SecondaryButton to={back.to}>{back.label}</SecondaryButton>}
       </Card>
     </div>
   );
 }
 
-function OwnHeader({ back }: { back: { to: string; label: string } }) {
-  return (
-    <header className="flex items-center gap-3 -ml-3">
-      <BackLink to={back.to} label={back.label} />
-      <h1 className="h1">{t.ownPuzzles.title}</h1>
-    </header>
-  );
-}
-
-/** What is ready to solve now. The search for more goes on by itself and new puzzles just show up. */
-function OwnPuzzles() {
-  const navigate = useNavigate();
-  const practicing = useLocation().state?.ownPractice === true;
-  const { puzzles: all, unchecked, current, failed } = usePuzzleFinder();
-  const stored = useStore((s) => s.games);
+/** A set picked on another screen: today's mix, an import's puzzles or a single one. */
+function OwnSet({ ids, back }: { ids: string[]; back: string }) {
+  const { puzzles, failed } = usePuzzleFinder();
   const [queue, setQueue] = useState<OwnPuzzle[] | null>(null);
   const [round, setRound] = useState(0);
-  const [limit, setLimit] = useState(10);
-  const [moreLimit, setMoreLimit] = useState(5);
-  const s = t.ownPuzzles;
-  const back = { to: '/puzzles', label: t.puzzles.title };
+  const pick = useCallback((all: OwnPuzzle[]) => ids.flatMap((id) => all.find((p) => p.id === id) ?? []), [ids]);
+  useEffect(() => { if (!queue && puzzles) setQueue(pick(puzzles)); }, [queue, puzzles, pick]);
 
-  const games = useMemo(() => {
-    const by = new Map<string, OwnPuzzle[]>();
-    for (const p of all ?? []) by.set(p.gameId, [...(by.get(p.gameId) ?? []), p]);
-    return [...by].map(([id, ps]) => ({ id, name: opponentName(ps[0]), at: ps[0].playedAt, open: ps.filter((p) => !p.solved).length }))
-      .sort((a, b) => Number(b.open > 0) - Number(a.open > 0) || b.at.localeCompare(a.at));
-  }, [all]);
-  const checkingId = current?.id;
-  const waiting = useMemo(() => {
-    const byId = new Map(stored.map((g) => [g.id, g]));
-    return unchecked.flatMap((id) => {
-      const g = byId.get(id);
-      return g ? [{ id, name: opponentOf(g).first, at: g.playedAt }] : [];
-    }).sort((a, b) => Number(b.id === checkingId) - Number(a.id === checkingId)); // the one being checked on top
-  }, [stored, unchecked, checkingId]);
-
-  const start = () => {
-    setQueue(practiceQueue(all ?? []));
-    setRound((n) => n + 1);
-    if (!practicing || !queue) navigate('/puzzles/own', { state: { ownPractice: true, puzzleBack: '/puzzles/own' } });
-  };
-  if (practicing && queue) {
-    const left = (all ?? []).filter((p) => !p.solved && !queue.some((q) => q.id === p.id)).length;
-    return <OwnRun key={round} queue={queue} back={{ to: '/puzzles/own', label: s.title }} onBack={() => navigate(-1)}
-      next={left ? { onClick: start, label: s.solveMore(left) } : undefined} onAgain={start} />;
+  const label = back.startsWith('/review') ? t.nav.review : t.ownPuzzles.title;
+  if (!queue) {
+    if (failed) return <Navigate to={OWN_RUN} replace />;
+    return <LoadingScreen title={t.loading.puzzlesTitle} sub={t.loading.puzzlesSub} accent="coral" />;
   }
-  if (!all && !failed) return <LoadingScreen title={t.loading.puzzlesTitle} sub={t.loading.puzzlesSub} accent="cobalt" />;
-
-  const open = (all ?? []).filter((p) => !p.solved).length;
-  const active = waiting.find((g) => g.id === checkingId);
-  const searching = !failed && unchecked.length > 0;
-  return (
-    <div className="flex flex-col gap-5">
-      <OwnHeader back={back} />
-      {failed && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <p role="alert" className="font-bold text-[var(--bad-text)]">{all ? s.interrupted : s.failed}</p>
-          <SecondaryButton onClick={retrySearch}>{s.retry}</SecondaryButton>
-        </Card>
-      )}
-      {all && (!!all.length || !failed) && (
-        <Card className="!p-0 overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 sm:p-6">
-            <div className="flex items-center gap-3 sm:gap-5 flex-1 min-w-0">
-              <Tico mood={open ? 'hi' : all.length ? 'cheer' : 'think'} size={72} />
-              <div>
-                {open ? (
-                  <p className="flex items-baseline gap-2 font-extrabold"><span className="big-num text-[40px]">{open}</span>{s.toSolve(open)}</p>
-                ) : <p className="text-[18px] font-extrabold">{all.length ? s.allSolved : searching ? s.lookingFirst : stored.length ? s.noneAtAll : s.empty}</p>}
-                <p className="flex items-center gap-1.5 text-[14px] text-muted mt-1"><LockKeyhole size={14} className="shrink-0" aria-hidden />{s.private}</p>
-              </div>
-            </div>
-            {all.length > 0
-              ? <PrimaryButton color="cobalt" onClick={start}>{open ? t.common.start : s.again}</PrimaryButton>
-              : !searching && <PrimaryButton color="cobalt" to="/play">{s.playGame}</PrimaryButton>}
-          </div>
-          {active && !failed && (
-            <Link to={ownGameUrl(active.id)} state={{ puzzleBack: '/puzzles/own' }} className="flex items-center gap-3 px-4 sm:px-6 py-3 bg-cobalt-tint text-[var(--cobalt-text)] no-underline hover:underline text-[15px] font-bold">
-              <LoaderCircle size={18} className="motion-safe:animate-spin shrink-0" aria-hidden />
-              <span className="flex-1 break-words min-w-0">{s.checking(active.name)}</span>
-              <ChevronRight size={18} aria-hidden />
-            </Link>
-          )}
-        </Card>
-      )}
-      {games.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="h2">{s.byGame}</h2>
-          <GameList rows={games.slice(0, limit)} onMore={games.length > limit ? () => setLimit(limit + 10) : undefined} />
-        </section>
-      )}
-      {waiting.length > 0 && (
-        <details className="group" open={!games.length}>
-          <summary className="flex items-center gap-2 cursor-pointer font-extrabold py-2 list-none">
-            <ChevronDown size={18} className="-rotate-90 group-open:rotate-0" aria-hidden />
-            {s.waiting} <span className="text-muted tabular-nums">({waiting.length})</span>
-          </summary>
-          <p className="text-[15px] text-muted mb-3">{!current && !failed ? s.paused : !failed && s.waitingSub}</p>
-          <GameList rows={waiting.slice(0, moreLimit)} checkingId={checkingId}
-            onMore={waiting.length > moreLimit ? () => setMoreLimit(moreLimit + 10) : undefined} />
-        </details>
-      )}
-    </div>
-  );
+  // The set was removed since, for example in another tab.
+  if (!queue.length) return <Navigate to={OWN_RUN} replace />;
+  return <OwnRun key={round} queue={queue} all={puzzles} back={{ to: back, label }}
+    onAgain={() => { setQueue(pick(puzzles ?? [])); setRound((n) => n + 1); }} />;
 }
 
-function GameList({ rows, checkingId, onMore }: {
-  rows: { id: string; name: string; at: string; open?: number }[];
-  checkingId?: string;
-  onMore?: () => void;
-}) {
-  const s = t.ownPuzzles;
-  return (
-    <Card className="!p-0 divide-y divide-line overflow-hidden">
-      {rows.map((g) => (
-        <Link key={g.id} to={ownGameUrl(g.id)} state={{ puzzleBack: '/puzzles/own' }} className="px-4 sm:px-6 py-3 flex items-center gap-3 no-underline text-ink hover:bg-card-soft transition-colors">
-          <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:gap-4">
-            <span className="block font-extrabold text-[17px] break-words min-w-0">{s.versus(g.name)}</span>
-            <span className="block text-[14px] text-muted shrink-0">{new Date(g.at).toLocaleDateString(locale)}</span>
-          </span>
-          {g.open !== undefined && (g.open > 0
-            ? <span className="text-[14px] font-bold rounded-md px-2 py-1 bg-cobalt-tint text-[var(--cobalt-text)]">{s.openN(g.open)}</span>
-            : <span className="flex items-center gap-1 text-muted text-[14px] font-bold"><Check size={16} aria-hidden />{s.solved}</span>)}
-          {g.id === checkingId && <span className="text-muted text-[14px] font-bold">{s.checkingNow}</span>}
-          <ChevronRight size={18} className="text-muted shrink-0" aria-hidden />
-        </Link>
-      ))}
-      {onMore && <button className="w-full p-3 font-bold hover:bg-card-soft" onClick={onMore}>{s.more}</button>}
-    </Card>
-  );
-}
-
-function OwnRun({ queue, back, onBack, next, onAgain }: {
-  queue: OwnPuzzle[]; back: { to: string; label: string }; onBack?: () => void;
-  /** What to offer once the queue is done; without it, the same puzzles again. */
-  next?: { label: string; to?: string; onClick?: () => void }; onAgain: () => void;
+function OwnRun({ queue, all, back, onAgain }: {
+  queue: OwnPuzzle[]; all: OwnPuzzle[] | null; back: { to: string; label: string }; onAgain: () => void;
 }) {
   const recordOwn = useStore((s) => s.recordOwnPuzzle);
   const [i, setI] = useState(0);
@@ -1012,54 +876,53 @@ function OwnRun({ queue, back, onBack, next, onAgain }: {
     recordOwn(puzzle, r).catch(() => setFailed(true));
   }, [puzzle, recordOwn]);
   const run = useRunner(puzzle, onFinish);
-  const last = queue[queue.length - 1];
 
   if (!puzzle) {
+    const last = queue[queue.length - 1];
+    const more = mixedSet((all ?? []).filter((p) => !queue.some((q) => q.id === p.id)));
     return (
-      <Layout board={<Board fen={new Chess(last.fen).fen()} label={t.a11y.boards.puzzle} />} panel={
+      <Layout board={<Board fen={puzzleStart(last).fen} orientation={puzzleStart(last).side === 'w' ? 'white' : 'black'} label={t.a11y.boards.puzzle} />} panel={
         <div className="card flex flex-col gap-5">
           <div className="flex items-center gap-4">
             <Tico mood="cheer" size={84} />
             <div>
               <h1 className="h2 !text-[28px]">{s.done}</h1>
-              <p className="text-ink-2">{s.doneSub(clean, queue.length)}</p>
+              <p className="text-ink-2">{s.doneSub(clean, queue.length)} {clean < queue.length && s.doneBack}</p>
             </div>
           </div>
           {failed && <p role="alert" className="font-bold text-[var(--bad-text)]">{s.notSaved}</p>}
-          {next
-            ? <PrimaryButton color="cobalt" to={next.to} onClick={next.onClick}>{next.label}</PrimaryButton>
-            : <PrimaryButton color="cobalt" onClick={onAgain}>{s.again}</PrimaryButton>}
-          {onBack ? <SecondaryButton onClick={onBack}>{back.label}</SecondaryButton> : <SecondaryButton to={back.to}>{back.label}</SecondaryButton>}
+          {more.length
+            ? <PrimaryButton to={OWN_RUN} state={runState(more, OWN_RUN)}>{s.solveMore(more.length)}</PrimaryButton>
+            : <PrimaryButton onClick={onAgain}>{s.again}</PrimaryButton>}
+          <SecondaryButton to={back.to}>{back.label}</SecondaryButton>
         </div>
       } />
     );
   }
-  const gameInfo = <>{s.versus(opponentName(puzzle))} · {new Date(puzzle.playedAt).toLocaleDateString(locale)}</>;
+  const missed = isMissed(puzzle);
+  const game = gameOf(puzzle);
+  const move = s.move(puzzleMoveNo(puzzle));
   return (
     <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
-      <div className="card flex flex-col gap-5">
-        <div className="puzzle-nav own-nav flex items-center justify-between gap-2 -ml-3">
-          <PuzzleBack to={back.to} label={back.label} onClick={onBack} />
-          <span className="hidden sm:inline num text-[15px] text-muted">{s.count(i + 1, queue.length)}</span>
-          <details key={puzzle.id} className="sm:hidden group text-center text-sm text-muted">
-            <summary className="inline-flex items-center gap-1 min-h-11 cursor-pointer font-bold list-none">
-              {s.count(i + 1, queue.length)}
-              <ChevronDown size={16} className="group-open:rotate-180" aria-hidden />
-            </summary>
-            <p className="break-words">{gameInfo}</p>
-            {!run.done && <p>{s.played(puzzle.playedSan)}</p>}
-          </details>
-        </div>
-        <span className="hidden sm:inline label text-muted">{gameInfo}</span>
-        <Coach run={run} puzzle={puzzle} note={s.played(puzzle.playedSan)} />
-        {failed && <p role="alert" className="font-bold text-[var(--bad-text)]">{s.notSaved}</p>}
-        <PuzzleActions run={run} onNext={() => setI(i + 1)} nextLabel={i + 1 < queue.length ? t.puzzles.nextPuzzle : s.finish} />
-        {run.done && (
-          <div className="flex items-center gap-3 text-[15px] fade-up">
-            <RatingBadge rating={puzzle.mistake} size={24} />
-            <span>{s.playedShort(puzzle.playedSan)} <Link to={`/review/${encodeURIComponent(puzzle.gameId)}?ply=${puzzle.ply}`} className="font-bold underline text-ink">{s.seeInGame}</Link></span>
+      <div className="own-solve">
+        <Coach run={run} puzzle={puzzle} kicker={queue.length > 1 ? `${s.count(i + 1, queue.length)} · ${move}` : move}
+          note={missed ? s.ask.missed(puzzle.playedSan) : puzzle.mistake === 'found' ? s.ask.found : s.ask.checkmate} />
+        <div className="card flex flex-col gap-4 !p-5">
+          {queue.length > 1 && (
+            <div className="own-steps" aria-hidden>
+              {queue.map((q, n) => <span key={q.id} className={n < i || (n === i && !!run.done) ? 'done' : n === i ? 'now' : undefined} />)}
+            </div>
+          )}
+          {failed && <p role="alert" className="font-bold text-[var(--bad-text)]">{s.notSaved}</p>}
+          <PuzzleActions run={run} onNext={() => setI(i + 1)} nextLabel={i + 1 < queue.length ? t.puzzles.nextPuzzle : s.finish} />
+          <div className="own-from flex items-center gap-2.5 text-[16px]">
+            <PlayerAvatar name={game.name} avatar={game.avatar} size={36} colorful />
+            <span className="flex-1 min-w-0 text-muted break-words leading-tight">{game.title}</span>
+            {/* Before a good move is found again, the link stops just short of showing it. */}
+            <Link to={reviewUrl(puzzle.gameId, missed || run.done ? puzzle.ply : puzzle.ply - 1)}
+              className="shrink-0 font-extrabold text-[var(--cobalt-text)] no-underline hover:underline">{s.seeGame}</Link>
           </div>
-        )}
+        </div>
       </div>
     } />
   );

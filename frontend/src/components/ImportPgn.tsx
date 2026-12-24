@@ -2,7 +2,7 @@ import PieceArt from './PieceArt';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Upload } from 'lucide-react';
-import { PrimaryButton, SecondaryButton } from './ui';
+import { Pill, PrimaryButton, SecondaryButton } from './ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
 import { pgnLink } from '../lib/chesscom';
@@ -11,8 +11,12 @@ import { guessSide, parsePgn, rememberName, rememberedName, splitPgn, toGame, ty
 
 const anyPgnLink = (pgn: string) => pgnLink(pgn) ?? lichessPgnLink(pgn);
 
+/** A game without a link is the same one when the players, the date and the moves match. */
+const sameGameKey = (white: string, black: string, pgn: string) =>
+  [white, black, pgn.match(/^\[(?:UTC)?Date "([^"]*)"\]/m)?.[1] ?? '', pgn.replace(/^\[.*\]\s*$/gm, '').replace(/\s+/g, ' ').trim()].join('|');
+
 /** Paste or upload one or more PGN games, pick your side, and save them for review. */
-export default function ImportPgn({ onClose }: { onClose: () => void }) {
+export default function ImportPgn({ onDone }: { onDone: (ids: string[]) => void }) {
   const importGames = useStore((s) => s.importGames);
   const myName = useStore((s) => s.player.name);
   const navigate = useNavigate();
@@ -34,6 +38,12 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
   const single = parsed.ok.length === 1 ? parsed.ok[0] : null;
   const names = [username, myName];
   const guessed = single ? guessSide(single, names) : null;
+  // Nobody has the name we know: ask once, with the names that show up the most.
+  const suggestions = useMemo(() => {
+    const times = new Map<string, number>();
+    for (const p of parsed.ok) for (const n of [p.white, p.black]) if (n !== 'White' && n !== 'Black') times.set(n, (times.get(n) ?? 0) + 1);
+    return [...times].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n);
+  }, [parsed]);
   const chosen = side ?? guessed ?? 'w';
   // With several games, each one finds the user's side by name; unknown ones default to White.
   const unmatched = parsed.ok.length > 1 ? parsed.ok.filter((p) => !guessSide(p, names)).length : 0;
@@ -55,26 +65,26 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
     for (const game of useStore.getState().games) {
       if (!game.imported) continue;
       const link = game.imported.externalUrl ?? anyPgnLink(game.pgn);
-      if (link) existing.set(link, game.id);
+      existing.set(link ?? sameGameKey(game.imported.white, game.imported.black, game.pgn), game.id);
     }
     const games = [];
     let singleId: string | undefined;
     for (const p of parsed.ok) {
       const link = anyPgnLink(p.pgn);
-      if (link && existing.has(link)) {
-        singleId = existing.get(link);
+      const key = link ?? sameGameKey(p.white, p.black, p.pgn);
+      if (existing.has(key)) {
+        singleId = existing.get(key);
         continue;
       }
       const game = await toGame(p, single ? chosen : guessSide(p, names) ?? 'w');
-      if (link) {
-        existing.set(link, game.id);
-        game.imported!.externalUrl = link;
-      }
+      existing.set(key, game.id);
+      if (link) game.imported!.externalUrl = link;
       singleId = game.id;
       games.push(game);
     }
+    const before = new Set(useStore.getState().games.map((g) => g.id));
     if (games.length) await importGames(games);
-    onClose();
+    onDone(useStore.getState().games.filter((g) => !before.has(g.id)).map((g) => g.id));
     navigate(single && singleId ? `/review/${singleId}` : '/review');
   };
 
@@ -121,7 +131,13 @@ export default function ImportPgn({ onClose }: { onClose: () => void }) {
               <input value={username} onChange={(e) => setUsername(e.target.value)}
                 className="min-h-[48px] px-4 rounded-[8px] bg-card font-bold outline-none focus:border-ink" style={{ border: '2px solid var(--line)' }} />
             </label>
-            {unmatched > 0 && <p className="text-[14px] text-muted">{unmatched} of {parsed.ok.length} without that name will be shown from White's side.</p>}
+            {unmatched === parsed.ok.length && suggestions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t.review.whichName}>
+                <span className="w-full font-bold">{t.review.whichName}</span>
+                {suggestions.map((n) => <Pill key={n} onClick={() => setUsername(n)} className="max-w-full"><span className="truncate">{n}</span></Pill>)}
+              </div>
+            )}
+            {unmatched > 0 && <p className="text-[14px] text-muted">{t.review.sideUnknown(unmatched, parsed.ok.length)}</p>}
           </div>
         )}
         {parsed.bad > 0 && parsed.ok.length > 0 && <p className="text-[14px] text-muted">{t.review.importSkipped(parsed.bad)}</p>}

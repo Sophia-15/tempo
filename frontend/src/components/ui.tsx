@@ -111,14 +111,14 @@ export function EvalChip({ cp, mate }: { cp?: number; mate?: number | null }) {
 }
 
 export function PlayerBar({
-  avatar, name, rating, sub, right,
+  avatar, name, rating, sub, right, colorful,
 }: {
   avatar?: string; name: string; rating?: number | string; sub?: string;
-  right?: React.ReactNode;
+  right?: React.ReactNode; colorful?: boolean;
 }) {
   return (
     <div className="player-bar flex items-center gap-3 min-h-[60px]">
-      <span className="pb-av shrink-0 flex"><PlayerAvatar name={name} avatar={avatar} /></span>
+      <span className="pb-av shrink-0 flex"><PlayerAvatar name={name} avatar={avatar} colorful={colorful} /></span>
       <div className="min-w-0 flex-1">
         <div className="pb-identity flex items-baseline gap-2">
           <span className="font-extrabold text-[18px] truncate">{name}</span>
@@ -131,12 +131,17 @@ export function PlayerBar({
   );
 }
 
-export function PlayerAvatar({ name, avatar, size = 52 }: { name: string; avatar?: string; size?: number }) {
+/** Fixed, dark enough for white letters in every theme. */
+const AVATAR_COLORS = ['#127A70', '#8C2250', '#8A5A00', '#223E9E', '#5B3BB5'];
+
+/** `colorful` gives each name its own colour, to tell opponents apart in a list. */
+export function PlayerAvatar({ name, avatar, size = 52, colorful }: { name: string; avatar?: string; size?: number; colorful?: boolean }) {
   if (avatar) return <CharacterAvatar src={avatar} size={size} />;
   const initial = Array.from(name.trim())[0] ?? '?';
   return (
     <span className="rounded-full flex items-center justify-center font-extrabold shrink-0 bg-cobalt text-white"
-      style={{ width: size, height: size, fontSize: size * 0.42, fontFamily: 'var(--font-display)' }} aria-hidden>
+      style={{ width: size, height: size, fontSize: size * 0.42, fontFamily: 'var(--font-display)',
+        background: colorful ? AVATAR_COLORS[Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_COLORS.length] : undefined }} aria-hidden>
       {initial.toUpperCase()}
     </span>
   );

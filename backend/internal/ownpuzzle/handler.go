@@ -34,6 +34,7 @@ func (h *Handler) Mount(r chi.Router) {
 		or.Get("/games/{gameId}", h.handleForGame)
 		or.Put("/games/{gameId}", h.handleSaveForGame)
 		or.Post("/{puzzleId}/attempts", h.handleAttempt)
+		or.Delete("/{puzzleId}", h.handleDelete)
 	})
 }
 
@@ -92,6 +93,15 @@ func (h *Handler) handleSaveForGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.writeGame(w, r, userID, gameID)
+}
+
+func (h *Handler) handleDelete(w http.ResponseWriter, r *http.Request) {
+	userID := auth.PrincipalFromContext(r.Context()).User.ID
+	if err := h.store.Delete(r.Context(), userID, chi.URLParam(r, "puzzleId")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) handleAttempt(w http.ResponseWriter, r *http.Request) {

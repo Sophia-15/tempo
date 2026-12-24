@@ -60,7 +60,8 @@ const PLATFORMS: Record<Platform, {
 };
 
 export default function ImportGames({ open, setOpen, onImported }: {
-  open: boolean; setOpen: (open: boolean) => void; onImported: () => void;
+  open: boolean; setOpen: (open: boolean) => void; /** Gets the ids of the games that were not here before. */
+  onImported: (ids: string[]) => void;
 }) {
   const storeMode = useStore((s) => s.mode);
   const [connections, setConnections] = useState<Partial<Record<Platform, Connection>>>({});
@@ -114,6 +115,7 @@ export default function ImportGames({ open, setOpen, onImported }: {
     setBusyPlatform(platform);
     setPlatformMessage(platform, copy.busy);
     const store = useStore.getState();
+    const before = new Set(store.games.map((g) => g.id));
     const meta = PLATFORMS[platform];
     try {
       const result = platform === 'chesscom'
@@ -136,7 +138,7 @@ export default function ImportGames({ open, setOpen, onImported }: {
       }
       setConnections((prev) => ({ ...prev, [platform]: result.connection }));
       setOpen(false);
-      if (result.added) onImported();
+      if (result.added) onImported(useStore.getState().games.filter((g) => !before.has(g.id)).map((g) => g.id));
       const status = result.empty ? copy.empty : result.added || result.skipped ? copy.added + ' ' + result.added : copy.done;
       setPlatformMessage(platform, status + (result.skipped ? ' · ' + copy.skipped + ' ' + result.skipped : ''));
     } catch (error) {
@@ -193,7 +195,7 @@ export default function ImportGames({ open, setOpen, onImported }: {
           <Pill disabled={busy} on={tab === 'pgn'} onClick={() => setTab('pgn')}>PGN</Pill>
         </div>
         {tab === 'pgn' ? (
-          <ImportPgn onClose={() => { close(); onImported(); }} />
+          <ImportPgn onDone={(ids) => { close(); onImported(ids); }} />
         ) : !activeConn ? (
           <>
             <p className="text-muted">{t.settings.chessHint}</p>

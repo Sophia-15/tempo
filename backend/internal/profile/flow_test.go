@@ -154,6 +154,20 @@ func TestOwnPuzzlesStayWithTheirOwner(t *testing.T) {
 	}
 
 	ana.do("PUT", "/own-puzzles/games/"+gameID, strings.Replace(onePuzzle, `"e2e7"`, `"<b>"`, 1), 422)
+	ana.do("PUT", "/own-puzzles/games/"+gameID, strings.Replace(onePuzzle, `"blunder"`, `"other"`, 1), 422)
+
+	// Only the owner can remove a puzzle, and its game is not searched again.
+	bia.do("DELETE", "/own-puzzles/"+id, "", 404)
+	ana.do("DELETE", "/own-puzzles/"+id, "", 204)
+	ana.do("DELETE", "/own-puzzles/"+id, "", 404)
+	load(ana)
+	if len(list.Puzzles) != 0 || len(list.PendingGames) != 0 {
+		t.Fatalf("removed puzzle came back: %+v", list)
+	}
+	raw := ana.do("PUT", "/own-puzzles/games/"+gameID, strings.Replace(onePuzzle, `"blunder"`, `"checkmate"`, 1), 200)
+	if !strings.Contains(raw, `"mistake":"checkmate"`) || !strings.Contains(raw, `"result":"1-0"`) || !strings.Contains(raw, `"source":"tempo"`) {
+		t.Fatalf("unexpected puzzle: %s", raw)
+	}
 	ana.do("DELETE", "/games/"+gameID, "", 204)
 	load(ana)
 	if len(list.Puzzles) != 0 {

@@ -2,31 +2,34 @@ import BackLink from '../components/BackLink';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, Info, Pause, Play as PlayIcon, Puzzle } from 'lucide-react';
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight, FileUp, ChevronDown, Info, Pause, Play as PlayIcon, Puzzle, X } from 'lucide-react';
 import Board, { checkSquare, mateSquare, stalemateSquare } from '../components/Board';
 import RatingBadge from '../components/RatingBadge';
 import EvalBar from '../components/EvalBar';
 import EvalGraph from '../components/EvalGraph';
 import MoveList from '../components/MoveList';
 import { Layout } from './Play';
-import { resultWord } from '../lib/gameMeta';
+import { formatName, gameTitle, resultWord, shortDate, sourceKey, sourceName } from '../lib/gameMeta';
+import { KindLine, OWN_RUN, PuzzleThumb, gameUrl, reviewUrl, runState } from '../components/OwnPuzzleBits';
+import Pager, { usePage } from '../components/Pager';
 import ImportGames from '../components/ImportGames';
 import Select from '../components/Select';
 import { Card, Chip, PlayerAvatar, CoachBubble, EvalChip, PlayerBar, PrimaryButton, ProgressBar, SecondaryButton, Tico } from '../components/ui';
 import { EngineLoader, IndeterminateBar, LoadingScreen, useEngineStatus } from '../components/Loading';
 import { opponentOf, meOf } from '../lib/opponent';
 import { t } from '../content/strings';
-import { lang, locale } from '../lib/i18n';
+import { lang } from '../lib/i18n';
 import { useStore } from '../lib/store';
 import { useAuth } from '../lib/auth';
 import { getGame } from '../lib/storage';
 import { apiFetch } from '../lib/api';
 import { analyseGame, coachLine, gamePerformance, moveNumberLabel, REVIEW_DEPTH, type ReviewMove } from '../lib/classify';
 import { ENGINE_NAME, engine } from '../lib/engine';
-import { useGamePuzzles, type GamePuzzles } from '../lib/ownPuzzles';
+import { checkmatePuzzle, isDue, isMissed, puzzleMoveNo, puzzleStart } from '../lib/ownPuzzles';
+import { checkOf, gamesImported, useGamePuzzles, usePuzzleFinder, wantPuzzles, type GameCheck, type GamePuzzles } from '../lib/puzzleFinder';
 import { RATING_META } from '../lib/ratingMeta';
 import { playMoveSound } from '../lib/sound';
-import type { Game, MoveRating } from '../lib/types';
+import type { Game, MoveRating, OwnPuzzle } from '../lib/types';
 import { openingName } from '../lib/openingNames';
 
 const MOMENT_KINDS: MoveRating[] = ['brilliant', 'great', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -38,14 +41,20 @@ export default function Review() {
   return <GameReview key={gameId} gameId={gameId} />;
 }
 
+const GAMES_PER_PAGE = 10;
+
 function GamePicker() {
   const games = useStore((s) => s.games);
-  const player = useStore((s) => s.player);
+  const finder = usePuzzleFinder();
+  const byGame = useMemo(() => {
+    const by = new Map<string, OwnPuzzle[]>();
+    for (const p of finder.puzzles ?? []) by.set(p.gameId, [...(by.get(p.gameId) ?? []), p]);
+    return by;
+  }, [finder.puzzles]);
   const [importing, setImporting] = useState(false);
   const [filters, setFilters] = useState<string[]>([]);
-  const [limit, setLimit] = useState(50);
   const pt = lang === 'pt';
-  const source = (g: Game) => !g.imported ? 'Tempo' : g.imported.source === 'chesscom' ? 'Chess.com' : g.imported.source === 'lichess' ? 'Lichess' : 'PGN';
+  const source = (g: Game) => sourceName(sourceKey(g));
   const labels = pt ? ['Todas as fontes', 'Todos os ritmos', 'Todos os resultados', 'Ambas as cores']
     : ['All sources', 'All formats', 'All results', 'Both colors'];
   const outcomes = pt ? ['Vitória', 'Derrota', 'Empate', 'Em andamento'] : ['Win', 'Loss', 'Draw', 'Unfinished'];
@@ -57,6 +66,7 @@ function GamePicker() {
       outcomes[r.open ? 3 : r.draw ? 2 : r.won ? 0 : 1], g.playerColor === 'w' ? t.common.white : t.common.black];
     return values.every((value, i) => !filters[i] || filters[i] === value);
   });
+  const { page, pages, setPage, from, to } = usePage(filtered.length, GAMES_PER_PAGE);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -65,7 +75,8 @@ function GamePicker() {
           <PrimaryButton small color="cobalt" onClick={() => setImporting(true)}><FileUp size={20} aria-hidden /> {t.review.import}</PrimaryButton>
         </div>
       </div>
-      <ImportGames open={importing} setOpen={setImporting} onImported={() => { setFilters([]); setLimit(50); }} />
+      <ImportGames open={importing} setOpen={setImporting} onImported={(ids) => { setFilters([]); setPage(1); gamesImported(ids); }} />
+      <ImportNews ids={finder.imported} finder={finder} byGame={byGame} />
       {games.length === 0 ? (
         <Card className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
           <Tico mood="oops" size={96} />
@@ -78,38 +89,67 @@ function GamePicker() {
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {labels.map((label, i) => <Select key={label} label={label} value={filters[i] ?? ''}
-              options={[{ value: '', label }, ...options[i].map(value => ({ value, label: value }))]}
-              onChange={value => { const next = [...filters]; next[i] = value; setFilters(next); setLimit(50); }} />)}
+              options={[{ value: '', label }, ...options[i].map(value => ({ value, label: i === 1 ? formatName(value) ?? value : value }))]}
+              onChange={value => { const next = [...filters]; next[i] = value; setFilters(next); setPage(1); }} />)}
           </div>
           {!filtered.length && <p>{pt ? 'Nenhuma partida com esses filtros.' : 'No games match these filters.'}</p>}
-          {!!filtered.length && <div className="card !p-0 divide-y divide-line overflow-hidden">
-            {filtered.slice(0, limit).map((g) => {
-              const c = opponentOf(g);
-              const res = resultWord(g);
-              const me = meOf(g, player, t.common.you);
-              return (
-                <Link key={g.id} to={`/review/${g.id}`} className="p-4 flex items-center gap-3 no-underline text-ink hover:bg-card-soft transition-colors">
-                  <PlayerAvatar name={c.name} avatar={c.avatar} />
-                  <div className="flex-1 min-w-0">
-                    <div className="font-extrabold text-[17px] break-words">{me.name} <span className="text-muted num">({me.rating ?? '—'})</span> {res.verb} {c.first} <span className="text-muted num">({c.rating ?? '—'})</span></div>
-                    <div className="text-[14px] text-muted">
-                      <span className="font-bold">{source(g)}</span> · {[new Date(g.playedAt).toLocaleDateString(locale),
-                        g.playerColor === 'w' ? t.common.white : t.common.black, g.imported?.timeClass ?? g.timeControl,
-                        g.opening && openingName(g.opening.name), (g.review?.accuracy ?? g.reviewSummary?.accuracy) && (g.review?.accuracy ?? g.reviewSummary!.accuracy)[g.playerColor].toFixed(1) + ' ' + t.review.accuracy,
-                      ].filter(Boolean).join(' · ')}
-                    </div>
-                  </div>
-                  {g.endReason === 'stalemate'
-                    ? <Chip bg="var(--sun-tint)" fg="var(--sun-text)">{t.play.stalemateLabel} · {g.result}</Chip>
-                    : <Chip bg={res.won ? 'var(--good-tint)' : res.draw || res.open ? 'var(--card-soft)' : 'var(--bad-tint)'}>{g.result}</Chip>}
-                </Link>
-              );
-            })}
-          </div>}
-          {filtered.length > limit && <SecondaryButton onClick={() => setLimit(limit + 50)}>{pt ? 'Mostrar mais' : 'Show more'}</SecondaryButton>}
+          {filtered.slice(from, to).map((g) => <GameRow key={g.id} game={g} check={checkOf(finder, byGame, g.id)} />)}
+          <Pager page={page} pages={pages} onPage={setPage} />
         </div>
       )}
     </div>
+  );
+}
+
+/** The whole row opens the game; what it says about puzzles is a button of its own. */
+function GameRow({ game: g, check }: { game: Game; check: GameCheck | null }) {
+  const s = t.ownPuzzles;
+  const c = opponentOf(g);
+  const res = resultWord(g);
+  const [bg, fg] = res.won ? ['var(--good-tint)', 'var(--good-text)'] : res.open ? ['var(--card-soft)', 'var(--muted)']
+    : res.draw ? ['var(--sun-tint)', 'var(--sun-text)'] : ['var(--bad-tint)', 'var(--bad-text)'];
+  return (
+    <div className="game-row card">
+      <PlayerAvatar name={c.name} avatar={c.avatar} size={48} colorful />
+      <div className="flex-1 min-w-0">
+        <Link to={reviewUrl(g.id)} className="game-row-link font-extrabold text-[18px] leading-tight break-words no-underline text-ink">{gameTitle(c.first, g.result, g.playerColor)}</Link>
+        <p className="text-[15px] text-muted">
+          {[sourceName(sourceKey(g)), formatName(g.imported?.timeClass), g.playerColor === 'w' ? t.common.white : t.common.black, shortDate(g.playedAt)].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      <div className="game-row-end">
+        {check?.is === 'ready' ? (
+          <Link to={gameUrl(g.id)} className="game-row-puzzles"><Puzzle size={19} aria-hidden />{s.puzzlesN(check.puzzles.length)}</Link>
+        ) : check?.is === 'ask' ? (
+          <SecondaryButton className="relative !min-h-[44px] !px-3.5" onClick={() => wantPuzzles(g.id)}>{s.find}</SecondaryButton>
+        ) : check && (
+          <span className="text-[15px] text-muted">{check.is === 'checking' ? s.checking : check.is === 'waiting' ? s.waiting : s.noFair}</span>
+        )}
+        <Chip bg={bg} fg={fg} className="min-w-[60px] justify-center">{res.open ? '*' : res.won ? t.review.resultShort.won : res.draw ? t.review.resultShort.draw : t.review.resultShort.lost}</Chip>
+      </div>
+    </div>
+  );
+}
+
+/** After an import: how many puzzles it gave so far. Gone once they have all been tried. */
+function ImportNews({ ids, finder, byGame }: { ids: string[]; finder: ReturnType<typeof usePuzzleFinder>; byGame: Map<string, OwnPuzzle[]> }) {
+  const s = t.ownPuzzles;
+  if (!ids.length || !finder.puzzles) return null;
+  const found = ids.flatMap((id) => byGame.get(id) ?? []);
+  const due = found.filter(isDue);
+  const searching = !finder.failed && ids.some((id) => finder.auto.includes(id) || finder.wanted.includes(id));
+  if (!searching && found.length && !due.length) return null;
+  return (
+    <section className="tint-card !p-5 flex flex-col sm:flex-row sm:items-center gap-4" style={{ background: 'var(--sun-tint)' }}>
+      <Tico mood={searching ? 'think' : due.length ? 'cheer' : 'hi'} size={64} />
+      <div role="status" className="flex-1 min-w-0">
+        <p className="font-extrabold text-[19px]">
+          {!searching ? s.importedDone(ids.length, found.length) : found.length ? s.importedN(ids.length, found.length) : s.importedLooking(ids.length)}
+        </p>
+        <p className="text-[16px] text-ink-2">{!searching ? s.importedEnd : found.length ? s.importedMore : s.importedStart}</p>
+      </div>
+      {due.length > 0 && <PrimaryButton color="sun" className="self-start sm:self-center" to={OWN_RUN} state={runState(due, '/review')}>{s.solveN(due.length)}</PrimaryButton>}
+    </section>
   );
 }
 
@@ -131,6 +171,8 @@ function GameReview({ gameId }: { gameId: string }) {
   const [ply, setPly] = useState(startPly >= 0 ? startPly : -1);
   const [showRatingInfo, setShowRatingInfo] = useState(false);
   const [showBest, setShowBest] = useState(false);
+  /** The puzzle the summary shows on the board. */
+  const [preview, setPreview] = useState<OwnPuzzle | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pauseOnMoments, setPauseOnMoments] = useState(true);
   const engineStatus = useEngineStatus(engine);
@@ -166,6 +208,7 @@ function GameReview({ gameId }: { gameId: string }) {
   }, [game, moves, updateGame]);
 
   const puzzles = useGamePuzzles(game, moves);
+  const puzzlePlies = useMemo(() => new Set(puzzles.puzzles.map((p) => p.ply)), [puzzles.puzzles]);
 
   const momentSet = useMemo(() => {
     if (!moves) return new Set<number>();
@@ -180,6 +223,7 @@ function GameReview({ gameId }: { gameId: string }) {
     const clamped = Math.max(-1, Math.min(moves.length - 1, i));
     setPly(clamped);
     setShowBest(false);
+    setPreview(null);
     setMode('step');
     if (!opts?.keepPlaying) setPlaying(false);
     if (opts?.playSound && clamped >= 0) soundFor(moves[clamped]);
@@ -257,14 +301,15 @@ function GameReview({ gameId }: { gameId: string }) {
   const cur = moves?.[ply];
   const displayed = mode === 'summary' ? moves?.at(-1) : cur;
   const last = plainMoves?.at(-1);
-  const boardFen = displayed ? (showBest ? displayed.fenBefore : displayed.fen) : last?.after ?? startFen;
-  const lm = displayed
+  const shown = mode === 'summary' && preview ? puzzleStart(preview) : null;
+  const boardFen = shown ? shown.fen : displayed ? (showBest ? displayed.fenBefore : displayed.fen) : last?.after ?? startFen;
+  const lm = shown ? shown.lastMove : displayed
     ? (showBest ? null : { from: displayed.uci.slice(0, 2), to: displayed.uci.slice(2, 4) })
     : last ? { from: last.from, to: last.to } : null;
   const mate = mateSquare(boardFen);
   const stalemate = mate ? null : stalemateSquare(boardFen);
   const evals = moves ? [0, ...moves.map((m) => m.evalCp)] : [];
-  const curEval = showBest ? evals[ply] : displayed?.evalCp ?? 0;
+  const curEval = shown && preview ? evals[preview.ply] : showBest ? evals[ply] : displayed?.evalCp ?? 0;
   const isStalemate = game.endReason === 'stalemate';
   const resultChip = res.open ? `${t.play.reason.unfinished} · *`
     : isStalemate ? `${t.play.stalemateLabel} (${t.review.resultShort.draw}) · ${game.result}`
@@ -272,8 +317,10 @@ function GameReview({ gameId }: { gameId: string }) {
 
   const boardCol = (
     <>
-      <PlayerBar avatar={char.avatar} name={char.name} rating={char.rating ?? '—'} sub={char.sub}
-        right={game.opening && <Chip bg="var(--sun-tint)" className="max-sm:!hidden min-w-0">
+      <PlayerBar colorful avatar={char.avatar} name={char.name} rating={char.rating ?? '—'} sub={game.imported ? game.opening && openingName(game.opening.name) : char.sub}
+        right={game.imported ? (
+          <Chip bg="var(--card)" style={{ boxShadow: 'inset 0 0 0 2px var(--line)' }}>{[sourceName(sourceKey(game)), formatName(game.imported.timeClass)].filter(Boolean).join(' · ')}</Chip>
+        ) : game.opening && <Chip bg="var(--sun-tint)" className="max-sm:!hidden min-w-0">
           <span className="truncate" title={openingName(game.opening.name)}>{openingName(game.opening.name)}</span>
         </Chip>} />
       <div className="board-row flex gap-3">
@@ -296,7 +343,7 @@ function GameReview({ gameId }: { gameId: string }) {
   const reviewHeader = (
     <header className="flex items-center gap-2 -ml-3">
       <BackLink to="/review" label={t.nav.review} />
-      <h1 className="h2 flex-1">{moves && accuracy ? t.review.summary : t.nav.review}</h1>
+      <h1 className="h2 flex-1">{moves && accuracy ? resultTitle(game) : t.nav.review}</h1>
       {game.imported?.externalUrl && <a href={game.imported.externalUrl} target="_blank" rel="noopener noreferrer"
         className="text-sm text-muted font-bold hover:underline">
         {game.imported.source === 'lichess' || game.imported.externalUrl.startsWith('https://lichess.org/') ? 'Lichess' : 'Chess.com'} ↗
@@ -343,7 +390,17 @@ function GameReview({ gameId }: { gameId: string }) {
       <Layout board={boardCol} panel={
         <Card className="review-panel flex flex-col gap-3 !p-4">
           {reviewHeader}
-          <CoachBubble size={42} tint="var(--cobalt-tint)">{storyLine(game, moves, char.first)}</CoachBubble>
+          <CoachBubble size={48} tint="var(--cobalt-tint)">{storyLine(game, moves, puzzles)}</CoachBubble>
+          <details className="review-details group border-b-2 border-line">
+            <summary className="flex items-baseline gap-x-2.5 pb-2.5 cursor-pointer list-none">
+              <span className="mr-auto text-[16px] text-muted capitalize">{t.review.accuracy}</span>
+              {([pc, opp] as const).map((side) => (
+                <span key={side} className={`text-[16px] text-muted flex items-baseline gap-1 ${side === pc ? 'shrink-0' : 'min-w-0'}`}><span className="truncate">{side === pc ? t.common.you : char.first}</span>
+                  <span className="num text-[22px]" style={{ color: side === pc ? 'var(--cobalt-text)' : 'var(--ink)' }}>{moves.some((x) => x.color === side) ? accuracy[side].toFixed(1) : '—'}</span>
+                </span>
+              ))}
+              <ChevronDown size={18} className="shrink-0 self-center text-muted group-open:rotate-180" aria-label={t.review.details} />
+            </summary>
           <table className="w-full table-fixed">
             <caption className="sr-only">{t.review.breakdown}</caption>
             <thead>
@@ -354,14 +411,6 @@ function GameReview({ gameId }: { gameId: string }) {
               </tr>
             </thead>
             <tbody className="border-b-2 border-line">
-              <tr>
-                <th scope="row" className="text-left capitalize py-1">{t.review.accuracy}</th>
-                {([pc, opp] as const).map(side => (
-                  <td key={side} className="num text-right text-[23px] py-1" style={{ color: side === pc ? 'var(--cobalt-text)' : undefined }}>
-                    {moves.some(x => x.color === side) ? accuracy[side].toFixed(1) : '—'}
-                  </td>
-                ))}
-              </tr>
               {hasEstimate && (
                 <tr className="text-muted text-[15px]">
                   <th scope="row" className="text-left">
@@ -399,9 +448,10 @@ function GameReview({ gameId }: { gameId: string }) {
               })}
             </tbody>
           </table>
-          {game.review?.engine && <p className="text-sm text-muted">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
-          <PuzzlesFromGame state={puzzles} gameId={game.id} />
-          <PrimaryButton color="cobalt" small onClick={() => stepTo(-1)} disabled={!moves.length}>{t.review.startReview}</PrimaryButton>
+          {game.review?.engine && <p className="text-sm text-muted py-2">{game.review.engine} · {t.analysis.targetDepth} {game.review.targetDepth}</p>}
+          </details>
+          <PuzzlesFromGame state={puzzles} game={game} preview={preview} setPreview={setPreview} />
+          <SecondaryButton className="shrink-0" onClick={() => stepTo(-1)} disabled={!moves.length}>{t.review.reviewGame}</SecondaryButton>
         </Card>
       } />
     );
@@ -410,23 +460,29 @@ function GameReview({ gameId }: { gameId: string }) {
   // Step state
   const m = cur;
   const line = m && coachLine(m, moveNumberLabel(m.fenBefore), m.color === pc);
+  const puzzle = puzzles.puzzles.find((p) => p.ply === ply);
+  // Until the puzzle is solved, nothing here gives its answer away.
+  const secret = !!puzzle && isMissed(puzzle) && !puzzle.solved;
+  const plies = [...puzzlePlies].sort((a, b) => a - b);
+  const nextMoment = plies.find((p) => p > ply) ?? plies.find((p) => p !== ply);
   const atStart = ply < 0;
   const atEnd = ply >= moves.length - 1;
   return (
     <Layout board={boardCol} panel={
       <Card className="review-panel flex flex-col gap-3 !p-4">
         <div className="flex items-center justify-between gap-2 text-sm font-bold">
-          <span className="truncate tabular-nums">{m ? <>{t.review.moveOf(ply + 1, moves.length)} · {m.color === pc ? t.common.you : char.first}</> : t.review.startPosition}</span>
+          <span className="tabular-nums text-[16px] font-extrabold min-w-0 break-words">{m ? t.review.movePlayed(Number(m.fenBefore.split(' ')[5]), m.color === pc ? null : char.first, m.san) : t.review.startPosition}</span>
           <button type="button" onClick={() => { setPlaying(false); setMode('summary'); setPly(-1); setShowBest(false); }}
-            className="cursor-pointer hover:underline text-[var(--cobalt-text)]">
+            className="shrink-0 text-[16px] font-extrabold cursor-pointer hover:underline text-[var(--cobalt-text)]">
             {atEnd ? t.review.finish : t.review.summary}
           </button>
         </div>
         <CoachBubble className="review-coach" size={48} tint={m ? RATING_META[m.rating].tint : 'var(--cobalt-tint)'}
-          header={m && line ? { rating: m.rating, title: line.title } : undefined}>
-          <div key={ply} className="h-full overflow-y-auto">{line?.text ?? t.review.startHint}</div>
+          header={m && line && !secret ? { rating: m.rating, title: line.title } : undefined}>
+          <div key={ply} className="h-full overflow-y-auto">{secret ? t.ownPuzzles.slipped : line?.text ?? t.review.startHint}</div>
         </CoachBubble>
-        <div className="flex items-center justify-between gap-2 h-9">
+        {puzzle && <PuzzleMoment key={puzzle.id} puzzle={puzzle} onRemove={() => puzzles.remove(puzzle)} />}
+        {!secret && <div className="flex items-center justify-between gap-2 h-9">
           {m && <>
             <button type="button" className="text-[15px] font-bold enabled:underline enabled:cursor-pointer disabled:text-muted truncate"
               disabled={m.bestUci === m.uci} onClick={() => { setPlaying(false); setShowBest(v => !v); }} aria-pressed={showBest}>
@@ -434,10 +490,10 @@ function GameReview({ gameId }: { gameId: string }) {
             </button>
             <EvalChip cp={m.evalCp} mate={m.mate} />
           </>}
-        </div>
+        </div>}
         <MoveList moves={moves} active={ply} onPick={stepTo} startsBlack={startFen.split(' ')[1] === 'b'}
-          startNumber={Number(startFen.split(' ')[5])} className="review-moves h-44" />
-        <EvalGraph values={evals} current={ply + 1} onPick={i => stepTo(i - 1)} />
+          startNumber={Number(startFen.split(' ')[5])} className="review-moves h-44" marked={puzzlePlies} />
+        <div className="review-graph"><EvalGraph values={evals} current={ply + 1} onPick={i => stepTo(i - 1)} /></div>
         <div className="grid grid-cols-5 gap-2">
           <SecondaryButton className="!px-0" aria-label={t.review.startPosition} title={t.review.startPosition} disabled={atStart} onClick={() => stepTo(-1)}><ChevronsLeft aria-hidden /></SecondaryButton>
           <SecondaryButton className="!px-0" aria-label={t.review.prevMove} title={t.review.prevMove} disabled={atStart} onClick={() => stepTo(ply - 1)}><ChevronLeft aria-hidden /></SecondaryButton>
@@ -447,7 +503,10 @@ function GameReview({ gameId }: { gameId: string }) {
           <SecondaryButton className="!px-0" aria-label={t.review.nextMove} title={t.review.nextMove} disabled={atEnd} onClick={() => stepTo(ply + 1, { playSound: true })}><ChevronRight aria-hidden /></SecondaryButton>
           <SecondaryButton className="!px-0" aria-label={t.review.lastMove} title={t.review.lastMove} disabled={atEnd} onClick={() => stepTo(moves.length - 1)}><ChevronsRight aria-hidden /></SecondaryButton>
         </div>
-        <div className="flex items-center justify-between gap-3 pt-1">
+        {nextMoment !== undefined && (
+          <SecondaryButton onClick={() => stepTo(nextMoment)}><Puzzle size={20} aria-hidden />{t.ownPuzzles.nextMoment}</SecondaryButton>
+        )}
+        <div className="review-pause flex items-center justify-between gap-3 pt-1">
           <span className="text-[14px] font-bold text-muted">{t.review.pauseOnMoments}</span>
           <button type="button" role="switch" aria-checked={pauseOnMoments} aria-label={t.review.pauseOnMoments}
             className="switch" onClick={() => setPauseOnMoments((v) => !v)}>
@@ -459,28 +518,94 @@ function GameReview({ gameId }: { gameId: string }) {
   );
 }
 
-/** The puzzles made from this game's mistakes. */
-function PuzzlesFromGame({ state, gameId }: { state: GamePuzzles; gameId: string }) {
+/** On the summary: this game's puzzles, to look at, remove or solve. */
+function PuzzlesFromGame({ state, game, preview, setPreview }: {
+  state: GamePuzzles; game: Game; preview: OwnPuzzle | null; setPreview: (p: OwnPuzzle | null) => void;
+}) {
+  const s = t.ownPuzzles;
   const { status, puzzles, progress } = state;
+  const [removed, setRemoved] = useState<OwnPuzzle | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mate = useMemo(() => checkmatePuzzle(game), [game]);
   if (status === 'failed') return null;
+  const change = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setFailed(false);
+    try { await work(); } catch { setFailed(true); } finally { setBusy(false); }
+  };
+  const remove = (p: OwnPuzzle) => change(async () => {
+    await state.remove(p);
+    setRemoved(p);
+    if (preview?.id === p.id) setPreview(null);
+  });
+  const open = puzzles.filter((p) => !p.solved).length;
   return (
-    <section className="rounded-[10px] bg-sun-tint p-3 flex flex-col gap-2.5" aria-label={t.ownPuzzles.inReview}>
-      <h2 className="font-extrabold text-[16px] flex items-center gap-2"><Puzzle size={18} aria-hidden /> {t.ownPuzzles.inReview}</h2>
-      {status === 'searching' ? (
-        <div role="status" className="flex flex-col gap-2">
-          <p className="text-[15px] text-ink-2">{t.ownPuzzles.looking}</p>
-          {progress > 0 ? <ProgressBar value={progress} color="var(--sun)" /> : <IndeterminateBar color="var(--sun)" />}
-        </div>
-      ) : !puzzles.length ? (
-        <p className="text-[15px] text-ink-2">{t.ownPuzzles.none}</p>
-      ) : (
-        <>
-          <p className="text-[15px] text-ink-2">{t.ownPuzzles.solvedOf(puzzles.filter((p) => p.solved).length, puzzles.length)} · {t.ownPuzzles.private}</p>
-          <PrimaryButton small color="sun" state={{ puzzleBack: `/review/${encodeURIComponent(gameId)}` }} to={`/puzzles/own?game=${encodeURIComponent(gameId)}&from=review`}>
-            {puzzles.every((p) => p.solved) ? t.ownPuzzles.again : t.ownPuzzles.solveN(puzzles.filter((p) => !p.solved).length)}
-          </PrimaryButton>
-        </>
+    <>
+      <section className="flex flex-col gap-2" aria-label={puzzles.length ? s.fromThis(puzzles.length) : s.title}>
+        {status === 'searching' ? (
+          <div role="status" className="flex flex-col gap-2.5">
+            <p className="text-[16px] text-ink-2">{s.looking}</p>
+            {progress > 0 ? <ProgressBar value={progress} color="var(--coral)" /> : <IndeterminateBar color="var(--coral)" />}
+          </div>
+        ) : puzzles.length ? (
+          <>
+            <h2 className="h2 !text-[22px] flex items-center gap-2"><Puzzle size={22} className="shrink-0" aria-hidden />{s.fromThis(puzzles.length)}</h2>
+            <p className="text-[15px] text-muted">{s.fromThisSub(puzzles.length)}</p>
+            <ul className="flex flex-col gap-2">
+              {puzzles.map((p) => {
+                const n = puzzleMoveNo(p), on = preview?.id === p.id;
+                return (
+                  <li key={p.id} className="own-row" data-on={on}>
+                    <button type="button" aria-pressed={on} className="own-row-main" onClick={() => setPreview(on ? null : p)}>
+                      <span className="w-[86px] shrink-0"><PuzzleThumb puzzle={p} /></span>
+                      <span className="min-w-0">
+                        <span className="block font-extrabold text-[17px]">{s.move(n)}</span>
+                        <KindLine puzzle={p} />
+                        {p.solved && <span className="block text-[14px] text-muted">{s.state.solved}</span>}
+                      </span>
+                    </button>
+                    <button type="button" className="own-row-x" disabled={busy} aria-label={s.removeLabel(n)} title={s.remove} onClick={() => { void remove(p); }}><X size={18} strokeWidth={3} aria-hidden /></button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : !removed && (mate ? (
+          <div className="rounded-[10px] bg-sun-tint p-4 flex flex-col gap-2.5 items-start">
+            <h2 className="h2 !text-[20px]">{s.keepHereTitle}</h2>
+            <p className="text-[15px] text-ink-2">{s.keepHere}</p>
+            <PrimaryButton small color="sun" disabled={busy} onClick={() => { void change(() => state.keep(mate)); }}>{s.keep}</PrimaryButton>
+          </div>
+        ) : <p className="text-[15px] text-muted">{s.none}</p>)}
+        {removed && (
+          <p role="status" className="text-[15px] text-muted">{s.removed}{' '}
+            <button type="button" disabled={busy} className="font-extrabold text-[var(--cobalt-text)] cursor-pointer hover:underline"
+              onClick={() => { void change(async () => { await state.keep(removed); setRemoved(null); }); }}>{s.undo}</button>
+          </p>
+        )}
+        {failed && <p role="alert" className="text-[15px] font-bold text-[var(--bad-text)]">{s.changeFailed}</p>}
+      </section>
+      {puzzles.length > 0 && (
+        <PrimaryButton to={`${gameUrl(game.id)}&from=review`}>{open ? s.solveN(open) : s.again}</PrimaryButton>
       )}
+    </>
+  );
+}
+
+/** While stepping through the game, on a move that is one of the puzzles. */
+function PuzzleMoment({ puzzle, onRemove }: { puzzle: OwnPuzzle; onRemove: () => Promise<void> }) {
+  const s = t.ownPuzzles;
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  return (
+    <section className="puzzle-moment rounded-[10px] bg-sun-tint p-3.5 flex flex-col gap-2.5">
+      <h2 className="flex items-center gap-2 text-[17px]" style={{ fontFamily: 'inherit' }}><Puzzle size={20} aria-hidden />{s.isPuzzle}</h2>
+      <div className="flex items-center gap-4">
+        <PrimaryButton small color="sun" className="flex-1" to={OWN_RUN} state={runState([puzzle], reviewUrl(puzzle.gameId, puzzle.ply))}>{puzzle.solved ? s.again : s.solveNow}</PrimaryButton>
+        <button type="button" disabled={state === 'busy'} className="min-h-11 px-2 text-[16px] font-extrabold underline underline-offset-4 cursor-pointer"
+          onClick={() => { setState('busy'); onRemove().catch(() => setState('failed')); }}>{s.remove}</button>
+      </div>
+      {state === 'failed' && <p role="alert" className="text-[15px] font-bold text-[var(--bad-text)]">{s.changeFailed}</p>}
     </section>
   );
 }
@@ -492,13 +617,17 @@ function soundFor(m: ReviewMove) {
   } catch { /* ignore */ }
 }
 
-function storyLine(g: Game, moves: ReviewMove[], opp: string): string {
-  const pc = g.playerColor;
+function resultTitle(g: Game): string {
   const { won, draw, open } = resultWord(g);
-  const n = Math.ceil(moves.length / 2);
-  const mine = moves.filter((m) => m.color === pc);
-  const brill = mine.find((m) => m.rating === 'brilliant');
-  const blunders = mine.filter((m) => m.rating === 'blunder').length;
-  const how = t.play.reason[g.endReason];
-  return t.review.story({ open, draw, won, opp, n, how, blunders, brilliant: brill ? `${moveNumberLabel(brill.fenBefore)}${brill.san}` : null });
+  const s = t.review.title;
+  return open ? s.open : draw ? s.draw : won ? s.won : g.endReason === 'time' ? s.lostOnTime : s.lost;
+}
+
+function storyLine(g: Game, moves: ReviewMove[], { status, puzzles }: GamePuzzles): string {
+  const { won, open } = resultWord(g);
+  const missed = puzzles.filter(isMissed).length;
+  return t.review.story({
+    won, mated: g.endReason === 'mate', n: Math.ceil(moves.length / 2), how: open ? null : t.play.reason[g.endReason],
+    puzzles: status === 'ready' ? { missed, good: puzzles.length - missed } : null,
+  });
 }

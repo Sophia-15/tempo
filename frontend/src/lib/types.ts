@@ -55,10 +55,14 @@ export interface Game {
 }
 
 export interface Puzzle { id: string; fen: string; moves: string[]; rating: number; themes: string[] }
-/** A puzzle from one of the player's own mistakes. Only its owner ever sees it. */
+/** Where an own puzzle comes from: a chance the player missed, a good move they found, or their checkmate. */
+export type OwnPuzzleKind = 'mistake' | 'miss' | 'blunder' | 'found' | 'checkmate';
+/** A puzzle from one of the player's own games. Only its owner ever sees it. */
 export interface OwnPuzzle extends Puzzle {
-  gameId: string; ply: number; mistake: 'mistake' | 'miss' | 'blunder'; playedSan: string;
+  gameId: string; ply: number; mistake: OwnPuzzleKind; playedSan: string;
   opponentId: string; opponentName?: string; playedAt: string;
+  /** Facts of the game, to name it on a card. */
+  result?: Game['result']; endReason?: Game['endReason']; source?: string; timeClass?: string;
   attempts: number;
   /** The latest attempt was a clean solve. */
   solved: boolean;
