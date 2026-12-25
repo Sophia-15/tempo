@@ -17,6 +17,8 @@
   --violet: #7B5CD6; --violet-tint: #EDE3FF;
   --good: #5BAE4C;   --good-tint: #E3F3DC;
   --bad: #D93A3A;    --bad-tint: #FDDCDC;
+  /* puzzle activity heatmap */
+  --heat-0: #EFE8DC; --heat-1: #C6E8B8; --heat-2: #88CF72; --heat-3: #4FAE41; --heat-4: #2B7A26;
   /* accent colours for text on tints and on the page */
   --coral-text: #A93119; --sun-text: #9A6A08; --cobalt-text: #223E9E; --berry-text: #8E2353;
   --teal-text: #117A74; --violet-text: #593CB5;
@@ -74,6 +76,7 @@
   --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #9DB4FF; --berry-text: #F08DB8;
   --teal-text: #6AD8D0; --violet-text: #B8A3FF;
   --good-text: #8DD47D; --bad-text: #FF8A8A;
+  --heat-0: #332F2B; --heat-1: #234925; --heat-2: #2D6F30; --heat-3: #43A042; --heat-4: #65D15E;
   --on-ink: #1B1917;
   --scrim: rgba(0, 0, 0, .6);
   --track: rgba(255, 255, 255, .12);
@@ -98,6 +101,7 @@
   --coral-text: #FF9A85; --sun-text: #F6C65B; --cobalt-text: #A6BCFF; --berry-text: #F08DB8;
   --teal-text: #6AD8D0; --violet-text: #BFAFFF;
   --good-text: #8DD47D; --bad-text: #FF8A8A;
+  --heat-0: #1F2D49; --heat-1: #164431; --heat-2: #1E6D42; --heat-3: #2EA04F; --heat-4: #56D364;
   --on-ink: #0E1525;
   --scrim: rgba(3, 8, 20, .65);
   --track: rgba(255, 255, 255, .12);

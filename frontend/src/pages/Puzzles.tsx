@@ -4,6 +4,7 @@ import { CalendarDays, Swords, Zap, SlidersHorizontal } from 'lucide-react';
 import { Card, Pill, PrimaryButton, Tico } from '../components/ui';
 import { t } from '../content/strings';
 import { useStore } from '../lib/store';
+import PuzzleActivityHeatmap from '../components/PuzzleActivityHeatmap';
 import PuzzleThemeChart from '../components/PuzzleThemeChart';
 import type { Difficulty } from '../lib/types';
 import { isProvisional } from '../lib/puzzleRating';
@@ -44,6 +45,8 @@ export default function Puzzles() {
         <ModeCard to="/puzzles/custom" tint="var(--teal-tint)" color="var(--teal)" icon={<SlidersHorizontal size={24} aria-hidden />} title={t.puzzles.custom} sub={t.puzzles.customSub} />
         <ModeCard to="/puzzles/own" tint="var(--cobalt-tint)" color="var(--cobalt)" icon={<Swords size={24} aria-hidden />} title={t.ownPuzzles.title} sub={ownOpen ? `${ownOpen} ${t.ownPuzzles.toSolve(ownOpen)}` : t.ownPuzzles.sub} />
       </div>
+
+      <PuzzleActivityHeatmap />
 
       <PuzzleThemeChart from="puzzles" />
       <p className="text-[14px] text-muted">{t.puzzles.credit}</p>

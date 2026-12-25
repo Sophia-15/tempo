@@ -1,3 +1,4 @@
+import PuzzleActivityHeatmap from '../components/PuzzleActivityHeatmap';
 import PuzzleThemeChart from '../components/PuzzleThemeChart';
 import AwardGrid from '../components/AwardGrid';
 import { useMemo, useState } from 'react';
@@ -57,6 +58,8 @@ export default function Progress() {
         </div>
         <RatingChart points={hist.filter((h) => new Date(h.date).getTime() >= Date.now() - 92 * 86400000)} />
       </Card>
+
+      <PuzzleActivityHeatmap />
 
       <PuzzleThemeChart from="progress" />
 

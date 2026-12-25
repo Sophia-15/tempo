@@ -249,6 +249,20 @@ export const strings: Strings = {
     themeInspect: 'Passe o mouse em um ponto',
     themeLegend: { strong: 'Forte (75%+)', steady: 'Médio (50–74%)', focus: 'Treinar (<50%)', few: 'Menos de 4' },
     allThemes: 'Mostrar todos os temas', lessThemes: 'Mostrar menos temas',
+    activityTitle: (n) =>
+      n === 1 ? '1 problema resolvido no último ano' : `${n.toLocaleString('pt-BR')} problemas resolvidos no último ano`,
+    activityTitleYear: (n, year) =>
+      n === 1 ? `1 problema resolvido em ${year}` : `${n.toLocaleString('pt-BR')} problemas resolvidos em ${year}`,
+    activityLastYear: 'Último ano',
+    activityPeriod: 'Escolher ano',
+    activityDay: (n, date) =>
+      n === 0 ? `Nenhum problema resolvido em ${date}` : n === 1 ? `1 problema resolvido em ${date}` : `${n} problemas resolvidos em ${date}`,
+    activityStats: (days, best) =>
+      `${days === 1 ? '1 dia ativo' : `${days} dias ativos`} · Melhor dia: ${best}`,
+    activityEmpty: 'Resolva problemas para preencher seu calendário.',
+    activityLess: 'Menos',
+    activityMore: 'Mais',
+    activityAria: 'Problemas resolvidos por dia no último ano',
     title: 'Problemas',
     rated: 'Valendo rating', ratedShort: 'Valendo', hintUnrated: 'Você usou uma dica. Este problema não vai alterar seu rating.',
     hintAfterMiss: 'Você errou antes de pedir a dica, então este problema ainda conta como derrota.',

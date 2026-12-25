@@ -243,6 +243,20 @@ export const strings = {
     themeInspect: 'Hover a point to inspect',
     themeLegend: { strong: 'Strong (75%+)', steady: 'Steady (50–74%)', focus: 'Focus (<50%)', few: 'Under 4 tries' },
     allThemes: 'Show all themes', lessThemes: 'Show fewer themes',
+    activityTitle: (n: number) =>
+      n === 1 ? '1 puzzle solved in the last year' : `${n.toLocaleString('en')} puzzles solved in the last year`,
+    activityTitleYear: (n: number, year: number) =>
+      n === 1 ? `1 puzzle solved in ${year}` : `${n.toLocaleString('en')} puzzles solved in ${year}`,
+    activityLastYear: 'Last year',
+    activityPeriod: 'Select year',
+    activityDay: (n: number, date: string) =>
+      n === 0 ? `No puzzles solved on ${date}` : n === 1 ? `1 puzzle solved on ${date}` : `${n} puzzles solved on ${date}`,
+    activityStats: (days: number, best: number) =>
+      `${days === 1 ? '1 active day' : `${days} active days`} · Best day: ${best}`,
+    activityEmpty: 'Solve puzzles to fill your calendar.',
+    activityLess: 'Less',
+    activityMore: 'More',
+    activityAria: 'Puzzles solved per day over the last year',
     title: 'Puzzles',
     rated: 'Rated', ratedShort: 'Rated', hintUnrated: 'You used a hint. This puzzle won’t affect your rating.',
     hintAfterMiss: 'Your mistake came before the hint, so this puzzle still counts as a loss.',

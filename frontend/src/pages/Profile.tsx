@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import AwardGrid from '../components/AwardGrid';
 import BackLink from '../components/BackLink';
+import PuzzleActivityHeatmap from '../components/PuzzleActivityHeatmap';
 import { LoadingScreen } from '../components/Loading';
 import { Card, PlayerAvatar, SecondaryButton, Tico, TintCard } from '../components/ui';
 import { t } from '../content/strings';
@@ -77,6 +78,8 @@ function Loaded({ username, ready }: { username: string; ready: boolean }) {
           {puzzles && <Stat tint="berry" label={s.puzzlesSolved} value={puzzles.solved} />}
         </div>
       )}
+
+      {puzzles && <PuzzleActivityHeatmap counts={puzzles.daily ?? {}} since={profile.memberSince} />}
 
       {earned && (
         <Card>

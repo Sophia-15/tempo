@@ -77,14 +77,13 @@ func (s *Store) GetBootstrap(ctx context.Context, userID string) (*BootstrapData
 	prof.Rapid.History, _ = s.loadRatingHistory(ctx, userID, "rapid", "", 2000)
 	prof.Puzzle.History, _ = s.loadRatingHistory(ctx, userID, "puzzle", "", 2000)
 
-	// Load recent daily_activity (last 400 days).
+	// Load daily_activity across all years for the activity heatmap.
 	activity := map[string]LocalDayCounts{}
 	if rows, err := s.db.Reader.QueryContext(ctx,
 		`SELECT activity_date, games_count, puzzles_count, lessons_count
 		 FROM daily_activity
 		 WHERE user_id = ?
-		 ORDER BY activity_date DESC
-		 LIMIT 400`, userID,
+		 ORDER BY activity_date DESC`, userID,
 	); err == nil {
 		for rows.Next() {
 			var d string

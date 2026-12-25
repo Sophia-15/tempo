@@ -19,6 +19,7 @@
   --teal-tint: #173f49; --violet-tint: #402d68; --good-tint: #194438; --bad-tint: #56253b;
   --coral-text: #ffa593; --sun-text: var(--sun); --cobalt-text: #cfc2ff; --berry-text: #ffa7ce;
   --teal-text: #89f7d4; --violet-text: #d4baff; --good-text: #92f3bd; --bad-text: #ffada2;
+  --heat-0: #3E3163; --heat-1: #1C4F44; --heat-2: #237A5E; --heat-3: #2FB57D; --heat-4: #5BF0A4;
   --arrow-best: #42e7b3;
   --scrim: rgb(13 9 33 / 75%);
   --track: rgb(255 255 255 / 14%);

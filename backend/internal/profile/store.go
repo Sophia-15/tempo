@@ -68,7 +68,8 @@ type Games struct {
 }
 
 type Puzzles struct {
-	Solved int `json:"solved"`
+	Solved int            `json:"solved"`
+	Daily  map[string]int `json:"daily,omitempty"`
 }
 
 type Streak struct {
@@ -251,10 +252,32 @@ func (s *Store) Get(ctx context.Context, viewerID, username string) (*Public, er
 		out.Games = g
 	}
 	if show.Puzzles {
-		p := &Puzzles{}
+		p := &Puzzles{Daily: map[string]int{}}
 		if err := s.db.Reader.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM puzzle_attempts WHERE user_id = ? AND solved = 1`, userID,
 		).Scan(&p.Solved); err != nil {
+			return nil, err
+		}
+		rows, err := s.db.Reader.QueryContext(ctx,
+			`SELECT activity_date, puzzles_count
+			 FROM daily_activity
+			 WHERE user_id = ? AND puzzles_count > 0
+			 ORDER BY activity_date DESC`, userID,
+		)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var d string
+			var n int
+			if err := rows.Scan(&d, &n); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			p.Daily[d] = n
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
 			return nil, err
 		}
 		out.Puzzles = p
