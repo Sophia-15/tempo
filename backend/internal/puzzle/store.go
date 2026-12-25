@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"hash/fnv"
 	"math/rand/v2"
 	"strings"
@@ -105,15 +104,23 @@ func (s *Store) pickAndStoreDaily(ctx context.Context, day string) (*Puzzle, err
 }
 
 // PickNext chooses a puzzle near the requested rating/filters, excluding seen puzzles.
+// Exclusions are applied directly in SQL via indexed B-tree seeks (no full-range ORDER BY RANDOM()).
 func (s *Store) PickNext(ctx context.Context, q NextQuery) (*Puzzle, error) {
-	exclude := make(map[string]struct{}, len(q.Exclude))
-	for id := range q.Exclude {
-		exclude[id] = struct{}{}
-	}
-	if q.UserID != "" {
-		if err := s.loadUserSeen(ctx, q.UserID, exclude, 400); err != nil {
+	// "Only puzzles I missed" mode explicitly requests specific previously-attempted IDs,
+	// so we must not exclude historical puzzle_attempts—only current-session q.Exclude.
+	if len(q.IncludeIDs) > 0 {
+		cands, err := s.queryByIDs(ctx, q.IncludeIDs, q.Themes)
+		if err != nil {
 			return nil, err
 		}
+		if len(cands) == 0 {
+			return nil, ErrNotFound
+		}
+		if p := pickRandomUnseen(cands, q.Exclude); p != nil {
+			return p, nil
+		}
+		p := cands[rand.IntN(len(cands))]
+		return &p, nil
 	}
 
 	target := q.Target
@@ -127,52 +134,76 @@ func (s *Store) PickNext(ctx context.Context, q NextQuery) (*Puzzle, error) {
 	}
 	target = applyDifficulty(target, q.Difficulty)
 
+	// Stage 1: exclude both historical user attempts (in SQL) and session exclude IDs.
 	windows := []int{60, 120, 250, 500, 5000}
-	for _, w := range windows {
-		lo := target - w
-		hi := target + w
-		if q.MinRating > 0 && lo < q.MinRating {
-			lo = q.MinRating
-		}
-		if q.MaxRating > 0 && hi > q.MaxRating {
-			hi = q.MaxRating
-		}
-		if q.MinRating > 0 && q.MaxRating > 0 && lo > hi {
-			lo, hi = q.MinRating, q.MaxRating
-		}
-		cands, err := s.queryCandidates(ctx, q, lo, hi, 64)
-		if err != nil {
+	if p, err := s.pickAcrossWindows(ctx, q, target, windows, q.UserID, q.Exclude); err != nil {
+		return nil, err
+	} else if p != nil {
+		return p, nil
+	}
+
+	// Stage 2: user has seen every matching puzzle historically; relax UserID history
+	// while still honoring current-session/rush Exclude so puzzles never repeat back-to-back.
+	if q.UserID != "" {
+		if p, err := s.pickAcrossWindows(ctx, q, target, []int{120, 500, 5000}, "", q.Exclude); err != nil {
 			return nil, err
-		}
-		if p := pickRandomUnseen(cands, exclude); p != nil {
+		} else if p != nil {
 			return p, nil
 		}
 	}
 
-	// If every matching puzzle was seen, relax the exclusion set once so the user never hits a dead end.
-	if len(exclude) > 0 {
-		lo, hi := 0, 4000
-		if q.MinRating > 0 {
-			lo = q.MinRating
-		}
-		if q.MaxRating > 0 {
-			hi = q.MaxRating
-		}
-		cands, err := s.queryCandidates(ctx, q, lo, hi, 64)
-		if err != nil {
+	// Stage 3: ultimate fallback if even session Exclude covered the entire matching pool.
+	if len(q.Exclude) > 0 {
+		if p, err := s.pickAcrossWindows(ctx, q, target, []int{5000}, "", nil); err != nil {
 			return nil, err
-		}
-		if len(cands) > 0 {
-			p := cands[rand.IntN(len(cands))]
-			return &p, nil
+		} else if p != nil {
+			return p, nil
 		}
 	}
 
 	return nil, ErrNotFound
 }
 
+func (s *Store) pickAcrossWindows(
+	ctx context.Context,
+	q NextQuery,
+	target int,
+	windows []int,
+	userID string,
+	exclude map[string]struct{},
+) (*Puzzle, error) {
+	excludeList := sortedKeys(exclude, 500)
+	for _, w := range windows {
+		lo, hi := clampWindow(target-w, target+w, q.MinRating, q.MaxRating)
+		p, err := s.sampleInRange(ctx, q, lo, hi, userID, excludeList)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			return p, nil
+		}
+	}
+	return nil, nil
+}
+
+func clampWindow(lo, hi, minR, maxR int) (int, int) {
+	if lo < 0 {
+		lo = 0
+	}
+	if minR > 0 && lo < minR {
+		lo = minR
+	}
+	if maxR > 0 && hi > maxR {
+		hi = maxR
+	}
+	if minR > 0 && maxR > 0 && lo > hi {
+		return minR, maxR
+	}
+	return lo, hi
+}
+
 // RushBatch returns `count` distinct puzzles scaling in difficulty: 500 + (startScore + i) * 70.
-func (s *Store) RushBatch(ctx context.Context, startScore, count int, exclude map[string]struct{}) ([]Puzzle, error) {
+func (s *Store) RushBatch(ctx context.Context, userID string, startScore, count int, exclude map[string]struct{}) ([]Puzzle, error) {
 	if count <= 0 {
 		count = 10
 	}
@@ -194,6 +225,7 @@ func (s *Store) RushBatch(ctx context.Context, startScore, count int, exclude ma
 		p, err := s.PickNext(ctx, NextQuery{
 			Mode:    "rated",
 			Target:  target,
+			UserID:  userID,
 			Exclude: seen,
 		})
 		if err != nil {
@@ -307,102 +339,202 @@ func (s *Store) queryByIDs(ctx context.Context, ids, themes []string) ([]Puzzle,
 	return out, rows.Err()
 }
 
-func (s *Store) queryCandidates(ctx context.Context, q NextQuery, lo, hi, limit int) ([]Puzzle, error) {
-	if len(q.IncludeIDs) > 0 {
-		return s.queryByIDs(ctx, q.IncludeIDs, q.Themes)
+type sliceSpec struct {
+	fromClause  string
+	prefixWhere string
+	prefixArg   string
+	ratingCol   string
+	idCol       string
+	boundsTable string
+	boundsWhere string
+}
+
+func (s *Store) sampleInRange(ctx context.Context, q NextQuery, lo, hi int, userID string, excludeList []string) (*Puzzle, error) {
+	if hi < lo {
+		return nil, nil
 	}
-	var rows *sql.Rows
-	var err error
 
 	switch {
 	case q.Mode == "opening" && q.RepID != "":
-		rows, err = s.db.Reader.QueryContext(ctx,
-			`SELECT p.id, p.fen, p.moves_json, p.rating, p.themes_json
-			 FROM repertoire_puzzles rp
-			 JOIN puzzles p ON p.id = rp.puzzle_id
-			 WHERE rp.repertoire_id = ? AND rp.rating BETWEEN ? AND ?
-			 ORDER BY RANDOM()
-			 LIMIT ?`,
-			q.RepID, lo, hi, limit,
-		)
+		return s.sampleSlice(ctx, sliceSpec{
+			fromClause:  "FROM repertoire_puzzles rp JOIN puzzles p ON p.id = rp.puzzle_id",
+			prefixWhere: "rp.repertoire_id = ? AND ",
+			prefixArg:   q.RepID,
+			ratingCol:   "rp.rating",
+			idCol:       "rp.puzzle_id",
+			boundsTable: "repertoire_puzzles",
+			boundsWhere: "repertoire_id = ? AND ",
+		}, lo, hi, userID, excludeList)
+
 	case len(q.Themes) == 1:
-		rows, err = s.db.Reader.QueryContext(ctx,
-			`SELECT p.id, p.fen, p.moves_json, p.rating, p.themes_json
-			 FROM puzzle_themes pt
-			 JOIN puzzles p ON p.id = pt.puzzle_id
-			 WHERE pt.theme = ? AND pt.rating BETWEEN ? AND ?
-			 ORDER BY RANDOM()
-			 LIMIT ?`,
-			q.Themes[0], lo, hi, limit,
-		)
+		return s.sampleSlice(ctx, sliceSpec{
+			fromClause:  "FROM puzzle_themes pt JOIN puzzles p ON p.id = pt.puzzle_id",
+			prefixWhere: "pt.theme = ? AND ",
+			prefixArg:   q.Themes[0],
+			ratingCol:   "pt.rating",
+			idCol:       "pt.puzzle_id",
+			boundsTable: "puzzle_themes",
+			boundsWhere: "theme = ? AND ",
+		}, lo, hi, userID, excludeList)
+
 	case len(q.Themes) > 1:
-		placeholders := strings.Repeat("?,", len(q.Themes))
-		placeholders = placeholders[:len(placeholders)-1]
-		args := make([]any, 0, len(q.Themes)+3)
-		for _, th := range q.Themes {
-			args = append(args, th)
+		// Try themes in random order using O(log N) PK seeks instead of a multi-theme scan.
+		order := rand.Perm(len(q.Themes))
+		for _, idx := range order {
+			p, err := s.sampleSlice(ctx, sliceSpec{
+				fromClause:  "FROM puzzle_themes pt JOIN puzzles p ON p.id = pt.puzzle_id",
+				prefixWhere: "pt.theme = ? AND ",
+				prefixArg:   q.Themes[idx],
+				ratingCol:   "pt.rating",
+				idCol:       "pt.puzzle_id",
+				boundsTable: "puzzle_themes",
+				boundsWhere: "theme = ? AND ",
+			}, lo, hi, userID, excludeList)
+			if err != nil {
+				return nil, err
+			}
+			if p != nil {
+				return p, nil
+			}
 		}
-		args = append(args, lo, hi, limit)
-		query := fmt.Sprintf(
-			`SELECT DISTINCT p.id, p.fen, p.moves_json, p.rating, p.themes_json
-			 FROM puzzle_themes pt
-			 JOIN puzzles p ON p.id = pt.puzzle_id
-			 WHERE pt.theme IN (%s) AND pt.rating BETWEEN ? AND ?
-			 ORDER BY RANDOM()
-			 LIMIT ?`,
-			placeholders,
-		)
-		rows, err = s.db.Reader.QueryContext(ctx, query, args...)
+		return nil, nil
+
 	default:
-		rows, err = s.db.Reader.QueryContext(ctx,
-			`SELECT id, fen, moves_json, rating, themes_json
-			 FROM puzzles
-			 WHERE rating BETWEEN ? AND ?
-			 ORDER BY RANDOM()
-			 LIMIT ?`,
-			lo, hi, limit,
-		)
+		return s.sampleSlice(ctx, sliceSpec{
+			fromClause:  "FROM puzzles p",
+			ratingCol:   "p.rating",
+			idCol:       "p.id",
+			boundsTable: "puzzles",
+		}, lo, hi, userID, excludeList)
+	}
+}
+
+func (s *Store) sampleSlice(ctx context.Context, sp sliceSpec, lo, hi int, userID string, excludeList []string) (*Puzzle, error) {
+	actualMin, actualMax, ok, err := s.ratingBounds(ctx, sp, lo, hi)
+	if err != nil || !ok {
+		return nil, err
+	}
+
+	pivotRating := actualMin
+	if actualMax > actualMin {
+		pivotRating += rand.IntN(actualMax - actualMin + 1)
+	}
+	pivotID := randomPivotID()
+
+	// Forward B-tree seek from (pivotRating, pivotID) up to actualMax.
+	p, err := s.seekOne(ctx, sp, true, actualMin, actualMax, pivotRating, pivotID, userID, excludeList)
+	if err != nil || p != nil {
+		return p, err
+	}
+	// Wrap backwards from (pivotRating, pivotID) down to actualMin.
+	return s.seekOne(ctx, sp, false, actualMin, actualMax, pivotRating, pivotID, userID, excludeList)
+}
+
+func (s *Store) ratingBounds(ctx context.Context, sp sliceSpec, lo, hi int) (int, int, bool, error) {
+	var minR, maxR sql.NullInt64
+	var q string
+	var args []any
+	if sp.boundsWhere != "" {
+		q = `SELECT
+			(SELECT rating FROM ` + sp.boundsTable + ` WHERE ` + sp.boundsWhere + `rating >= ? AND rating <= ? ORDER BY rating ASC LIMIT 1),
+			(SELECT rating FROM ` + sp.boundsTable + ` WHERE ` + sp.boundsWhere + `rating >= ? AND rating <= ? ORDER BY rating DESC LIMIT 1)`
+		args = []any{sp.prefixArg, lo, hi, sp.prefixArg, lo, hi}
+	} else {
+		q = `SELECT
+			(SELECT rating FROM ` + sp.boundsTable + ` WHERE rating >= ? AND rating <= ? ORDER BY rating ASC LIMIT 1),
+			(SELECT rating FROM ` + sp.boundsTable + ` WHERE rating >= ? AND rating <= ? ORDER BY rating DESC LIMIT 1)`
+		args = []any{lo, hi, lo, hi}
+	}
+	if err := s.db.Reader.QueryRowContext(ctx, q, args...).Scan(&minR, &maxR); err != nil {
+		return 0, 0, false, err
+	}
+	if !minR.Valid || !maxR.Valid {
+		return 0, 0, false, nil
+	}
+	return int(minR.Int64), int(maxR.Int64), true, nil
+}
+
+func (s *Store) seekOne(
+	ctx context.Context,
+	sp sliceSpec,
+	forward bool,
+	lo, hi, pivotRating int,
+	pivotID, userID string,
+	excludeList []string,
+) (*Puzzle, error) {
+	var b strings.Builder
+	args := make([]any, 0, 6+len(excludeList))
+
+	b.WriteString("SELECT p.id, p.fen, p.moves_json, p.rating, p.themes_json ")
+	b.WriteString(sp.fromClause)
+	b.WriteString(" WHERE ")
+	if sp.prefixWhere != "" {
+		b.WriteString(sp.prefixWhere)
+		args = append(args, sp.prefixArg)
+	}
+
+	if forward {
+		b.WriteString("(" + sp.ratingCol + ", " + sp.idCol + ") >= (?, ?) AND " + sp.ratingCol + " <= ?")
+		args = append(args, pivotRating, pivotID, hi)
+	} else {
+		b.WriteString(sp.ratingCol + " >= ? AND (" + sp.ratingCol + ", " + sp.idCol + ") < (?, ?)")
+		args = append(args, lo, pivotRating, pivotID)
+	}
+
+	if userID != "" {
+		b.WriteString(" AND NOT EXISTS (SELECT 1 FROM puzzle_attempts pa WHERE pa.user_id = ? AND pa.puzzle_id = " + sp.idCol + ")")
+		args = append(args, userID)
+	}
+	if len(excludeList) > 0 {
+		ph := strings.Repeat("?,", len(excludeList))
+		b.WriteString(" AND " + sp.idCol + " NOT IN (" + ph[:len(ph)-1] + ")")
+		for _, id := range excludeList {
+			args = append(args, id)
+		}
+	}
+
+	if forward {
+		b.WriteString(" ORDER BY " + sp.ratingCol + " ASC, " + sp.idCol + " ASC LIMIT 1")
+	} else {
+		b.WriteString(" ORDER BY " + sp.ratingCol + " DESC, " + sp.idCol + " DESC LIMIT 1")
+	}
+
+	var p Puzzle
+	var movesRaw, themesRaw string
+	err := s.db.Reader.QueryRowContext(ctx, b.String(), args...).Scan(&p.ID, &p.FEN, &movesRaw, &p.Rating, &themesRaw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	out := make([]Puzzle, 0, limit)
-	for rows.Next() {
-		var p Puzzle
-		var movesRaw, themesRaw string
-		if err := rows.Scan(&p.ID, &p.FEN, &movesRaw, &p.Rating, &themesRaw); err != nil {
-			return nil, err
-		}
-		_ = json.Unmarshal([]byte(movesRaw), &p.Moves)
-		_ = json.Unmarshal([]byte(themesRaw), &p.Themes)
-		out = append(out, p)
-	}
-	return out, rows.Err()
+	_ = json.Unmarshal([]byte(movesRaw), &p.Moves)
+	_ = json.Unmarshal([]byte(themesRaw), &p.Themes)
+	return &p, nil
 }
 
-func (s *Store) loadUserSeen(ctx context.Context, userID string, dst map[string]struct{}, limit int) error {
-	rows, err := s.db.Reader.QueryContext(ctx,
-		`SELECT DISTINCT puzzle_id
-		 FROM puzzle_attempts
-		 WHERE user_id = ?
-		 ORDER BY id DESC
-		 LIMIT ?`,
-		userID, limit,
-	)
-	if err != nil {
-		return err
+const base62Chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+func randomPivotID() string {
+	var buf [5]byte
+	for i := range buf {
+		buf[i] = base62Chars[rand.IntN(len(base62Chars))]
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
+	return string(buf[:])
+}
+
+func sortedKeys(set map[string]struct{}, maxItems int) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(set), maxItems))
+	for k := range set {
+		out = append(out, k)
+		if len(out) >= maxItems {
+			break
 		}
-		dst[id] = struct{}{}
 	}
-	return rows.Err()
+	return out
 }
 
 func pickRandomUnseen(cands []Puzzle, exclude map[string]struct{}) *Puzzle {

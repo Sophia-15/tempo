@@ -27,9 +27,12 @@ local-docs/
 # Go backend artifacts & local SQLite databases
 backend/bin/
 backend/data/
+backend/seeddata/packs/
 *.db
 *.db-wal
 *.db-shm
+*.csv.zst
+*.tsv.gz
 
 # Logs
 *.log

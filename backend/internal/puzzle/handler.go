@@ -142,7 +142,12 @@ func (h *Handler) handleRushBatch(w http.ResponseWriter, r *http.Request) {
 	count := parseIntDefault(qs.Get("count"), 15)
 	exclude := parseCSVSet(qs.Get("exclude"), 200)
 
-	puzzles, err := h.store.RushBatch(r.Context(), startScore, count, exclude)
+	var userID string
+	if p := auth.PrincipalFromContext(r.Context()); p != nil {
+		userID = p.User.ID
+	}
+
+	puzzles, err := h.store.RushBatch(r.Context(), userID, startScore, count, exclude)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			httpserver.WriteProblem(w, r, http.StatusNotFound, "puzzles-not-found", "No puzzles available for rush.")

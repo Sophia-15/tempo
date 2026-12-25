@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -256,5 +258,65 @@ func TestSeedAndCatalogEndpoints(t *testing.T) {
 	}
 	if !gotIDs["sic-1"] || !gotIDs["sic-3"] || gotIDs["sic-2"] {
 		t.Fatalf("expected sic-1 and sic-3 only (sic-2 pruned), got %+v", gotIDs)
+	}
+}
+
+func TestSeedPuzzlePackIsAdditiveAndPreservesUserData(t *testing.T) {
+	ctx := context.Background()
+	tmp := t.TempDir()
+	db, err := sqlite.Open(ctx, sqlite.Options{Path: filepath.Join(tmp, "tempo.db")})
+	if err != nil {
+		t.Fatalf("sqlite.Open: %v", err)
+	}
+	defer db.Close()
+	if _, err := db.Migrate(ctx, migrations.FS); err != nil {
+		t.Fatalf("db.Migrate: %v", err)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	// Seed an existing repertoire, puzzle, user, and attempt.
+	_, _ = db.Writer.Exec(`INSERT INTO repertoires (id, owner_user_id, name, side, is_custom, created_at) VALUES ('sicilian', NULL, 'Sicilian', 'b', 0, ?)`, now)
+	_, _ = db.Writer.Exec(`INSERT INTO puzzles (id, fen, moves_json, rating, themes_json, is_daily_eligible) VALUES ('existing1', '4k3/8/8/8/8/8/4Q3/4K3 b - - 0 1', '["e8d8","e2e7"]', 1200, '["fork"]', 1)`)
+	_, _ = db.Writer.Exec(`INSERT INTO users (id, display_name, email, created_at, updated_at) VALUES ('u1', 'Sophia', 's@example.com', ?, ?)`, now, now)
+	_, _ = db.Writer.Exec(`INSERT INTO puzzle_attempts (user_id, puzzle_id, mode, solved, used_hint, created_at) VALUES ('u1', 'existing1', 'rated', 1, 0, ?)`, now)
+
+	// Write a gzipped puzzle pack with 2 new puzzles (1 linked to sicilian, 1 with unknown rep ignored).
+	packPath := filepath.Join(tmp, "pack.tsv.gz")
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	_, _ = gz.Write([]byte(
+		"# id\tfen\tmoves\trating\tthemes\trep_ids\n" +
+			"newA1\t4k3/8/8/8/8/8/4R3/4K3 b - - 0 1\te8f8 e2e8\t1400\tmateIn1 backRankMate\tsicilian unknown-rep\n" +
+			"newB2\t4k3/8/8/8/8/8/4B3/4K3 b - - 0 1\te8d7 e2a6\t950\tpin endgame\n",
+	))
+	_ = gz.Close()
+	if err := os.WriteFile(packPath, buf.Bytes(), 0o644); err != nil {
+		t.Fatalf("write pack: %v", err)
+	}
+
+	rep, err := catalog.SeedPuzzlePack(ctx, db, packPath, nil)
+	if err != nil {
+		t.Fatalf("SeedPuzzlePack: %v", err)
+	}
+	if rep.Puzzles != 2 || rep.PuzzleThemes != 4 || rep.OpeningLinks != 1 {
+		t.Fatalf("unexpected pack report: %+v", rep)
+	}
+
+	// Verify existing puzzle + user attempt are completely preserved alongside new puzzles.
+	var puzCount, attCount, repLinkCount int
+	_ = db.Reader.QueryRow(`SELECT COUNT(*) FROM puzzles`).Scan(&puzCount)
+	_ = db.Reader.QueryRow(`SELECT COUNT(*) FROM puzzle_attempts WHERE user_id = 'u1' AND puzzle_id = 'existing1'`).Scan(&attCount)
+	_ = db.Reader.QueryRow(`SELECT COUNT(*) FROM repertoire_puzzles WHERE repertoire_id = 'sicilian' AND puzzle_id = 'newA1'`).Scan(&repLinkCount)
+	if puzCount != 3 || attCount != 1 || repLinkCount != 1 {
+		t.Fatalf("post-pack counts mismatch: puzzles=%d attempts=%d repLinks=%d", puzCount, attCount, repLinkCount)
+	}
+
+	// Idempotent second run.
+	if _, err := catalog.SeedPuzzlePack(ctx, db, packPath, nil); err != nil {
+		t.Fatalf("SeedPuzzlePack #2: %v", err)
+	}
+	_ = db.Reader.QueryRow(`SELECT COUNT(*) FROM puzzles`).Scan(&puzCount)
+	if puzCount != 3 {
+		t.Fatalf("expected 3 puzzles after idempotent re-import, got %d", puzCount)
 	}
 }

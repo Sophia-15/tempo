@@ -241,7 +241,7 @@ func (s *Store) StartRushSession(ctx context.Context, userID, config string) (st
 	); err != nil {
 		return "", nil, err
 	}
-	batch, err := s.RushBatch(ctx, 0, 15, nil)
+	batch, err := s.RushBatch(ctx, userID, 0, 15, nil)
 	if err != nil {
 		return "", nil, err
 	}
