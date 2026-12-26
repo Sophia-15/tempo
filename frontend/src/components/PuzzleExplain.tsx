@@ -27,6 +27,7 @@ export interface WalkthroughController {
   loading: boolean;
   open: boolean;
   setOpen: (v: boolean) => void;
+  requestOpen: () => void;
   /** -1 = Before, 0..steps.length-1 = move index */
   stepIndex: number;
   setStepIndex: (i: number) => void;
@@ -37,10 +38,9 @@ export interface WalkthroughController {
 }
 
 /**
- * Manages the interactive puzzle explanation lifecycle:
- * - Builds deterministic facts/arrows/points as soon as the puzzle finishes
- * - Upgrades plain sentences via the cached + fact-checked AI endpoint when signed in
- * - Auto-opens when the player missed or used a hint; stays a summary card on clean solves
+ * On-demand puzzle explanation controller:
+ * - Zero API/Stockfish calls until the user explicitly clicks "Show me on the board"
+ * - Builds deterministic facts/arrows/points and fetches cached + fact-checked AI copy once
  */
 export function usePuzzleWalkthrough(
   puzzle: Puzzle | null,
@@ -63,24 +63,33 @@ export function usePuzzleWalkthrough(
     setWhatIfIndex(null);
   }, [puzzle?.id, done === null]);
 
-  useEffect(() => {
-    if (!puzzle || !done) return;
-    let alive = true;
-    setLoading(true);
-
-    void (async () => {
-      const wt = await buildPuzzleWalkthrough(puzzle, wrongMoves);
-      if (!alive) return;
-      const finalWt = authStatus === 'authenticated' ? await fetchWalkthroughCopy(wt) : wt;
-      if (!alive) return;
-      setWalkthrough(finalWt);
+  const requestOpen = () => {
+    if (!puzzle || loading) return;
+    if (walkthrough && walkthrough.puzzleId === puzzle.id) {
       setStepIndex(0);
       setWhatIfIndex(null);
-      setLoading(false);
+      setOpen(true);
+      return;
+    }
+    const targetId = puzzle.id;
+    setLoading(true);
+    void (async () => {
+      try {
+        const wt = await buildPuzzleWalkthrough(puzzle, wrongMoves);
+        const finalWt = authStatus === 'authenticated' ? await fetchWalkthroughCopy(wt) : wt;
+        setWalkthrough((cur) => {
+          // Ignore stale result if the user already moved to another puzzle.
+          if (puzzle.id !== targetId) return cur;
+          return finalWt;
+        });
+        setStepIndex(0);
+        setWhatIfIndex(null);
+        setOpen(true);
+      } finally {
+        setLoading(false);
+      }
     })();
-
-    return () => { alive = false; };
-  }, [puzzle, done, wrongMoves, authStatus]);
+  };
 
   const boardView = useMemo<WalkthroughBoardView | null>(() => {
     if (!open || !walkthrough) return null;
@@ -105,7 +114,7 @@ export function usePuzzleWalkthrough(
     });
   };
 
-  return { walkthrough, loading, open, setOpen, stepIndex, setStepIndex, whatIfIndex, setWhatIfIndex, addWhatIf, boardView };
+  return { walkthrough, loading, open, setOpen, requestOpen, stepIndex, setStepIndex, whatIfIndex, setWhatIfIndex, addWhatIf, boardView };
 }
 
 /** Compact footer row: theme chips (after solve) + clickable #ID badge. */
@@ -151,7 +160,7 @@ export function PuzzleMetaBar({ puzzle, revealed, right }: { puzzle: Puzzle; rev
   );
 }
 
-/** Cobalt summary card shown immediately after finishing ("Why Bxf2+? ... Show me on the board"). */
+/** Compact on-demand button shown after finishing — zero API calls until clicked. */
 export function WhySummaryCard({ puzzle, ctrl }: { puzzle: Puzzle; ctrl: WalkthroughController }) {
   const s = t.puzzles;
   const wt = ctrl.walkthrough;
@@ -164,39 +173,30 @@ export function WhySummaryCard({ puzzle, ctrl }: { puzzle: Puzzle; ctrl: Walkthr
 
   return (
     <div
-      className="rounded-[14px] p-4 flex flex-col gap-3.5 fade-up"
+      className="rounded-[14px] p-3.5 flex flex-col gap-3 fade-up"
       style={{ background: 'var(--cobalt-tint)' }}
     >
-      <div className="flex items-start gap-3">
-        <CharacterAvatar src={OTTO.avatar} alt={t.a11y.otto} size={44} />
+      <div className="flex items-center gap-3">
+        <CharacterAvatar src={OTTO.avatar} alt={t.a11y.otto} size={40} />
         <div className="min-w-0 flex-1">
-          <p className="font-display font-extrabold text-[18px] leading-tight text-ink" style={{ fontFamily: 'var(--font-display)' }}>
+          <p className="font-display font-extrabold text-[17px] leading-tight text-ink" style={{ fontFamily: 'var(--font-display)' }}>
             {s.whyMove(firstMoveSan)}
           </p>
-          {wt ? (
-            <p className="text-[14px] text-ink-2 font-semibold mt-1 leading-snug fade-up">
+          {wt && (
+            <p className="text-[13px] text-ink-2 font-semibold mt-0.5 leading-snug">
               {wt.idea}
             </p>
-          ) : (
-            <div className="flex flex-col gap-1.5 mt-2 min-h-[38px]" aria-hidden>
-              <span className="h-3 w-[88%] rounded-full bg-ink/15 animate-pulse" />
-              <span className="h-3 w-[64%] rounded-full bg-ink/15 animate-pulse" />
-            </div>
           )}
         </div>
       </div>
       <PrimaryButton
         color="cobalt"
         small
-        disabled={!wt}
-        className="w-full !min-h-[46px] !text-[16px]"
-        onClick={() => {
-          ctrl.setStepIndex(0);
-          ctrl.setWhatIfIndex(null);
-          ctrl.setOpen(true);
-        }}
+        disabled={ctrl.loading}
+        className="w-full !min-h-[44px] !text-[15px]"
+        onClick={ctrl.requestOpen}
       >
-        {s.showOnBoard}
+        {ctrl.loading ? '…' : s.showOnBoard}
       </PrimaryButton>
     </div>
   );
