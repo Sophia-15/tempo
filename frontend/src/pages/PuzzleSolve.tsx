@@ -310,7 +310,7 @@ function PuzzleBoard({ run, orientation, view }: { run: ReturnType<typeof useRun
       onMove={run.onMove}
       arrows={view ? view.arrows : run.arrows}
       highlights={view ? [] : run.highlights}
-      shake={view ? 0 : run.shake}
+      shake={run.shake}
       mate={mate}
       check={check}
       label={t.a11y.boards.puzzle}

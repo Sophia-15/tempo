@@ -258,7 +258,10 @@ function BoardImpl({
   // Only when the count goes up while this board is on screen: a new board must not repeat an old shake.
   const lastShake = useRef(shake);
   useEffect(() => {
-    if (shake === lastShake.current) return;
+    if (shake <= lastShake.current) {
+      lastShake.current = shake;
+      return;
+    }
     lastShake.current = shake;
     setShakeOn(true);
     const id = window.setTimeout(() => setShakeOn(false), 400);
