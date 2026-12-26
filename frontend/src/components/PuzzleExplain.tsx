@@ -24,6 +24,7 @@ export interface WalkthroughBoardView {
 
 export interface WalkthroughController {
   walkthrough: PuzzleWalkthrough | null;
+  loading: boolean;
   open: boolean;
   setOpen: (v: boolean) => void;
   /** -1 = Before, 0..steps.length-1 = move index */
@@ -48,6 +49,7 @@ export function usePuzzleWalkthrough(
 ): WalkthroughController {
   const authStatus = useAuth((s) => s.status);
   const [walkthrough, setWalkthrough] = useState<PuzzleWalkthrough | null>(null);
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [whatIfIndex, setWhatIfIndex] = useState<number | null>(null);
@@ -55,6 +57,7 @@ export function usePuzzleWalkthrough(
   // Reset when puzzle changes or restarts.
   useEffect(() => {
     setWalkthrough(null);
+    setLoading(false);
     setOpen(false);
     setStepIndex(0);
     setWhatIfIndex(null);
@@ -63,18 +66,18 @@ export function usePuzzleWalkthrough(
   useEffect(() => {
     if (!puzzle || !done) return;
     let alive = true;
+    setLoading(true);
 
-    void buildPuzzleWalkthrough(puzzle, wrongMoves).then((wt) => {
+    void (async () => {
+      const wt = await buildPuzzleWalkthrough(puzzle, wrongMoves);
       if (!alive) return;
-      setWalkthrough(wt);
+      const finalWt = authStatus === 'authenticated' ? await fetchWalkthroughCopy(wt) : wt;
+      if (!alive) return;
+      setWalkthrough(finalWt);
       setStepIndex(0);
       setWhatIfIndex(null);
-      if (authStatus === 'authenticated') {
-        void fetchWalkthroughCopy(wt).then((upgraded) => {
-          if (alive) setWalkthrough(upgraded);
-        });
-      }
-    });
+      setLoading(false);
+    })();
 
     return () => { alive = false; };
   }, [puzzle, done, wrongMoves, authStatus]);
@@ -102,7 +105,7 @@ export function usePuzzleWalkthrough(
     });
   };
 
-  return { walkthrough, open, setOpen, stepIndex, setStepIndex, whatIfIndex, setWhatIfIndex, addWhatIf, boardView };
+  return { walkthrough, loading, open, setOpen, stepIndex, setStepIndex, whatIfIndex, setWhatIfIndex, addWhatIf, boardView };
 }
 
 /** Compact footer row: theme chips (after solve) + clickable #ID badge. */
