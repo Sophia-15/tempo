@@ -489,7 +489,7 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
           {mode === 'rated' && run.hintLevel > 0 && !run.done && !run.practice && (
             <p role="status" className="text-sm text-muted">{rated && run.hintAfterMiss ? t.puzzles.hintAfterMiss : t.puzzles.hintUnrated}</p>
           )}
-          {run.done && <WhySummaryCard ctrl={wt} />}
+          {run.done && <WhySummaryCard puzzle={puzzle} ctrl={wt} />}
           <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
         </div>
       )
@@ -772,7 +772,7 @@ function Custom() {
             {puzzle && <Stat label={t.puzzles.custom}>{puzzle.rating}</Stat>}
             <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
           </div>
-          {puzzle && run.done && <WhySummaryCard ctrl={wt} />}
+          {puzzle && run.done && <WhySummaryCard puzzle={puzzle} ctrl={wt} />}
           {puzzle && <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />}
         </div>
       )
@@ -849,7 +849,7 @@ function OpeningPuzzles() {
             <Stat label={rep?.name ?? t.openings.modes.puzzles}>{puzzle.rating}</Stat>
             <Stat label={t.puzzles.solved.replace('!', '')}>{count.solved}/{count.tried}</Stat>
           </div>
-          {run.done && <WhySummaryCard ctrl={wt} />}
+          {run.done && <WhySummaryCard puzzle={puzzle} ctrl={wt} />}
           <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
         </div>
       )
@@ -983,7 +983,7 @@ function OwnRun({ queue, all, back, onAgain }: {
               <Link to={reviewUrl(puzzle.gameId, missed || run.done ? puzzle.ply : puzzle.ply - 1)}
                 className="shrink-0 font-extrabold text-[var(--cobalt-text)] no-underline hover:underline">{s.seeGame}</Link>
             </div>
-            {run.done && <WhySummaryCard ctrl={wt} />}
+            {run.done && <WhySummaryCard puzzle={puzzle} ctrl={wt} />}
           </div>
         </div>
       )
