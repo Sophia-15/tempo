@@ -112,6 +112,17 @@ func validateRequest(req *ExplainRequest) error {
 	if len(req.WrongMoves) > 6 {
 		req.WrongMoves = req.WrongMoves[:6]
 	}
+	if len(req.BoardPieces) > 400 {
+		req.BoardPieces = req.BoardPieces[:400]
+	}
+	if len(req.SolutionSteps) > 16 {
+		req.SolutionSteps = req.SolutionSteps[:16]
+	}
+	for i := range req.SolutionSteps {
+		if len(req.SolutionSteps[i]) > 240 {
+			req.SolutionSteps[i] = req.SolutionSteps[i][:240]
+		}
+	}
 	if len(req.EngineLines) > 6 {
 		req.EngineLines = req.EngineLines[:6]
 	}

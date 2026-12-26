@@ -36,18 +36,20 @@ type Turn struct {
 }
 
 type ExplainRequest struct {
-	PuzzleID    string       `json:"puzzleId"`
-	FEN         string       `json:"fen"`
-	Side        string       `json:"side"` // "w" | "b"
-	Rating      int          `json:"rating"`
-	Themes      []string     `json:"themes"`
-	SetupMove   string       `json:"setupMove"`
-	Solution    []string     `json:"solution"`
-	WrongMoves  []string     `json:"wrongMoves"`
-	EngineLines []EngineLine `json:"engineLines"`
-	Lang        string       `json:"lang"` // "pt" | "en"
-	History     []Turn       `json:"history"`
-	Question    string       `json:"question"`
+	PuzzleID      string       `json:"puzzleId"`
+	FEN           string       `json:"fen"`
+	Side          string       `json:"side"` // "w" | "b"
+	Rating        int          `json:"rating"`
+	Themes        []string     `json:"themes"`
+	SetupMove     string       `json:"setupMove"`
+	Solution      []string     `json:"solution"`
+	WrongMoves    []string     `json:"wrongMoves"`
+	BoardPieces   string       `json:"boardPieces"`
+	SolutionSteps []string     `json:"solutionSteps"`
+	EngineLines   []EngineLine `json:"engineLines"`
+	Lang          string       `json:"lang"` // "pt" | "en"
+	History       []Turn       `json:"history"`
+	Question      string       `json:"question"`
 }
 
 type Client struct {
@@ -132,7 +134,7 @@ func buildSystemPrompt(lang string) string {
 		return `Você é Otto, o treinador de xadrez do Tempo. Explique o problema tático de forma clara, curta e didática em português do Brasil.
 
 Regras obrigatórias:
-- Baseie-se APENAS na posição (FEN), na solução oficial, nos temas e nas linhas do Stockfish fornecidos. Nunca invente peças, casas ou variantes não verificadas.
+- Confie ESTRITAMENTE na lista de peças no tabuleiro, nos detalhes verificados dos lances, nos temas e nas linhas do Stockfish fornecidos. Nunca invente peças, casas ou variantes não verificadas.
 - Foque especialmente em explicar POR QUE o primeiro lance da solução funciona (qual ameaça cria, que peça desvia/sobrecarrega/atrai, e o que acontece se o adversário aceitar ou recusar).
 - Se o jogador tentou algum lance errado e houver refutação do Stockfish, explique brevemente por que a tentativa dele falhou.
 - Seja direto: 2 a 4 parágrafos curtos ou tópicos objetivos. Use notação algébrica clara.`
@@ -140,7 +142,7 @@ Regras obrigatórias:
 	return `You are Otto, Tempo's chess coach. Explain the tactical puzzle clearly, concisely, and helpfully in English.
 
 Strict rules:
-- Rely ONLY on the provided FEN, official solution, themes, and Stockfish engine lines. Never invent pieces, squares, or unverified lines.
+- Rely STRICTLY on the explicit piece list, verified move-by-move breakdown, themes, and Stockfish engine lines provided. Never invent pieces, squares, or unverified lines.
 - Focus especially on WHY the first move of the solution works (what threat it creates, what it deflects/attracts/pins, and what happens if the opponent accepts or declines).
 - If the player tried a wrong move and a Stockfish refutation is provided, briefly explain why their try failed.
 - Stay concise: 2 to 4 short paragraphs or bullet points using clear algebraic notation.`
@@ -166,11 +168,20 @@ func buildPuzzleContext(req ExplainRequest) string {
 	}
 	fmt.Fprintf(&b, "Side to move: %s\n", sideName)
 	fmt.Fprintf(&b, "FEN (player's turn): %s\n", req.FEN)
+	if req.BoardPieces != "" {
+		fmt.Fprintf(&b, "Verified pieces on board: %s\n", req.BoardPieces)
+	}
 	if req.SetupMove != "" {
 		fmt.Fprintf(&b, "Opponent's last move: %s\n", req.SetupMove)
 	}
 	if len(req.Solution) > 0 {
 		fmt.Fprintf(&b, "Official solution (SAN): %s\n", strings.Join(req.Solution, " "))
+	}
+	if len(req.SolutionSteps) > 0 {
+		b.WriteString("Verified move-by-move breakdown:\n")
+		for _, st := range req.SolutionSteps {
+			fmt.Fprintf(&b, "- %s\n", st)
+		}
 	}
 	if len(req.Themes) > 0 {
 		fmt.Fprintf(&b, "Tactical themes: %s\n", strings.Join(req.Themes, ", "))
