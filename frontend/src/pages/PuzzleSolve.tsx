@@ -315,7 +315,7 @@ function PuzzleBoard({ run, orientation, view }: { run: ReturnType<typeof useRun
       check={check}
       label={t.a11y.boards.puzzle}
       outcome={!view && run.status === 'solved' ? run.side : null}
-      landing={view ? null : run.landing}
+      landing={run.landing}
       onLanding={run.onLanding}
       solved={solved}
     />

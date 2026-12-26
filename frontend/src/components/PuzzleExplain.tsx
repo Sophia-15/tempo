@@ -14,7 +14,17 @@ import {
   type WalkthroughWhatIf,
 } from '../lib/puzzleWalkthrough';
 import { THEME_LABELS } from '../lib/puzzles';
+import { sound } from '../lib/sound';
 import type { Arrow, Puzzle } from '../lib/types';
+
+function playSanSound(san?: string) {
+  if (!san) { sound.playMove(); return; }
+  if (san.includes('+') || san.includes('#')) sound.playCheck();
+  else if (san.includes('=')) sound.playPromote();
+  else if (san.startsWith('O-O')) sound.playCastle();
+  else if (san.includes('x')) sound.playCapture();
+  else sound.playMove();
+}
 
 export interface WalkthroughBoardView {
   fen: string;
@@ -218,6 +228,7 @@ export function PuzzleWalkthroughPanel({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [customQ, setCustomQ] = useState('');
   const [asking, setAsking] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
   const s = t.puzzles;
   const wt = ctrl.walkthrough;
 
@@ -235,28 +246,46 @@ export function PuzzleWalkthroughPanel({
   const inWhatIf = whatIfIndex !== null;
   const isLastStep = !inWhatIf && stepIndex >= wt.steps.length - 1;
 
-  const handlePrev = () => {
-    if (inWhatIf) {
-      setWhatIfIndex(null);
-      return;
-    }
-    setStepIndex(Math.max(-1, stepIndex - 1));
+  const selectStep = (idx: number) => {
+    setWhatIfIndex(null);
+    setStepIndex(idx);
+    playSanSound(idx >= 0 ? wt.steps[idx]?.san : undefined);
   };
 
-  const handlePrimary = () => {
+  const selectWhatIf = (idx: number | null) => {
+    setWhatIfIndex(idx);
+    if (idx !== null) sound.playMove();
+    else playSanSound(stepIndex >= 0 ? wt.steps[stepIndex]?.san : undefined);
+  };
+
+  const handlePrev = () => {
     if (inWhatIf) {
-      setWhatIfIndex(null);
+      selectWhatIf(null);
+      return;
+    }
+    const nextIdx = Math.max(-1, stepIndex - 1);
+    if (nextIdx !== stepIndex) selectStep(nextIdx);
+  };
+
+  const handlePrimary = async () => {
+    if (inWhatIf) {
+      selectWhatIf(null);
       return;
     }
     if (!isLastStep) {
-      setStepIndex(stepIndex + 1);
+      selectStep(stepIndex + 1);
       return;
     }
     if (onNextPuzzle) {
-      ctrl.setOpen(false);
-      void onNextPuzzle();
+      if (advancing) return;
+      setAdvancing(true);
+      try {
+        await onNextPuzzle();
+      } finally {
+        setAdvancing(false);
+      }
     } else {
-      setStepIndex(0);
+      selectStep(0);
     }
   };
 
@@ -309,7 +338,7 @@ export function PuzzleWalkthroughPanel({
 
         <button
           type="button"
-          onClick={() => { setWhatIfIndex(null); setStepIndex(-1); }}
+          onClick={() => selectStep(-1)}
           className={`w-full text-left px-3 py-2 rounded-[10px] border-2 transition-colors cursor-pointer mono text-[14px] ${
             !inWhatIf && stepIndex === -1
               ? 'bg-cobalt-tint border-cobalt/40 text-ink font-bold'
@@ -331,7 +360,7 @@ export function PuzzleWalkthroughPanel({
             <button
               key={`${idx}-${step.san}`}
               type="button"
-              onClick={() => { setWhatIfIndex(null); setStepIndex(idx); }}
+              onClick={() => selectStep(idx)}
               className={`w-full text-left px-3 py-2 rounded-[10px] border-2 transition-colors cursor-pointer flex flex-col gap-1.5 ${
                 active
                   ? 'bg-cobalt-tint border-cobalt/40 text-ink'
@@ -375,8 +404,9 @@ export function PuzzleWalkthroughPanel({
         <PrimaryButton
           color="sun"
           small
+          disabled={advancing}
           className="flex-1 !min-h-[48px] !text-[17px]"
-          onClick={handlePrimary}
+          onClick={() => { void handlePrimary(); }}
         >
           {inWhatIf ? s.backToMoves : isLastStep && onNextPuzzle ? s.nextPuzzle : s.nextMove}
         </PrimaryButton>
@@ -392,7 +422,7 @@ export function PuzzleWalkthroughPanel({
               key={idx}
               type="button"
               aria-expanded={active}
-              onClick={() => setWhatIfIndex(active ? null : idx)}
+              onClick={() => selectWhatIf(active ? null : idx)}
               className={`w-full text-left rounded-[10px] border-2 px-3.5 py-2.5 transition-colors cursor-pointer flex flex-col gap-1.5 ${
                 active
                   ? 'bg-cobalt-tint border-cobalt/40 text-ink'
