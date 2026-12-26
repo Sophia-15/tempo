@@ -69,9 +69,14 @@ export function usePuzzleWalkthrough(
     setLoading(true);
 
     void (async () => {
+      // Let the solve reaction settle briefly, then reveal the finished text once.
+      const minWait = new Promise((r) => window.setTimeout(r, 260));
       const wt = await buildPuzzleWalkthrough(puzzle, wrongMoves);
       if (!alive) return;
-      const finalWt = authStatus === 'authenticated' ? await fetchWalkthroughCopy(wt) : wt;
+      const [finalWt] = await Promise.all([
+        authStatus === 'authenticated' ? fetchWalkthroughCopy(wt) : Promise.resolve(wt),
+        minWait,
+      ]);
       if (!alive) return;
       setWalkthrough(finalWt);
       setStepIndex(0);
@@ -155,36 +160,42 @@ export function PuzzleMetaBar({ puzzle, revealed, right }: { puzzle: Puzzle; rev
 export function WhySummaryCard({ ctrl }: { ctrl: WalkthroughController }) {
   const s = t.puzzles;
   const wt = ctrl.walkthrough;
-  if (!wt || !wt.firstMoveSan) return null;
+  const ready = Boolean(wt && wt.firstMoveSan);
 
   return (
-    <div
-      className="rounded-[14px] p-4 flex flex-col gap-3.5"
-      style={{ background: 'var(--cobalt-tint)' }}
-    >
-      <div className="flex items-start gap-3">
-        <CharacterAvatar src={OTTO.avatar} alt={t.a11y.otto} size={44} />
-        <div className="min-w-0 flex-1">
-          <p className="font-display font-extrabold text-[18px] leading-tight text-ink" style={{ fontFamily: 'var(--font-display)' }}>
-            {s.whyMove(wt.firstMoveSan)}
-          </p>
-          <p className="text-[14px] text-ink-2 font-semibold mt-1 leading-snug">
-            {wt.idea}
-          </p>
-        </div>
+    <div className="why-reveal" data-ready={ready ? 'true' : 'false'} aria-hidden={!ready}>
+      <div>
+        {ready && wt && (
+          <div
+            className="rounded-[14px] p-4 flex flex-col gap-3.5"
+            style={{ background: 'var(--cobalt-tint)' }}
+          >
+            <div className="flex items-start gap-3">
+              <CharacterAvatar src={OTTO.avatar} alt={t.a11y.otto} size={44} />
+              <div className="min-w-0 flex-1">
+                <p className="font-display font-extrabold text-[18px] leading-tight text-ink" style={{ fontFamily: 'var(--font-display)' }}>
+                  {s.whyMove(wt.firstMoveSan)}
+                </p>
+                <p className="text-[14px] text-ink-2 font-semibold mt-1 leading-snug">
+                  {wt.idea}
+                </p>
+              </div>
+            </div>
+            <PrimaryButton
+              color="cobalt"
+              small
+              className="w-full !min-h-[46px] !text-[16px]"
+              onClick={() => {
+                ctrl.setStepIndex(0);
+                ctrl.setWhatIfIndex(null);
+                ctrl.setOpen(true);
+              }}
+            >
+              {s.showOnBoard}
+            </PrimaryButton>
+          </div>
+        )}
       </div>
-      <PrimaryButton
-        color="cobalt"
-        small
-        className="w-full !min-h-[46px] !text-[16px]"
-        onClick={() => {
-          ctrl.setStepIndex(0);
-          ctrl.setWhatIfIndex(null);
-          ctrl.setOpen(true);
-        }}
-      >
-        {s.showOnBoard}
-      </PrimaryButton>
     </div>
   );
 }

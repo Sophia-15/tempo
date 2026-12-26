@@ -238,6 +238,30 @@
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .fade-up { animation: fade-up 250ms ease both; }
 
+/* Smooth height + opacity reveal for Otto's post-puzzle summary card. */
+.why-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(6px);
+  margin-top: -20px;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease 60ms,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.why-reveal[data-ready="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: none;
+  margin-top: 0;
+}
+.why-reveal > div { overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .why-reveal { transition: none; }
+}
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
