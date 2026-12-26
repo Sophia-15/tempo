@@ -91,8 +91,9 @@ func NewClient(cfg *config.Config) *Client {
 	default:
 		provider = "gemini"
 		if model == "" {
-			model = "gemini-2.5-flash"
+			model = "gemini-flash-latest"
 		}
+		model = strings.TrimPrefix(model, "models/")
 		if baseURL == "" {
 			baseURL = "https://generativelanguage.googleapis.com/v1beta"
 		}
@@ -286,7 +287,7 @@ func (c *Client) callGemini(ctx context.Context, sys, contextBlock string, histo
 		return "", fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
+		return "", fmt.Errorf("%w: model=%s status=%d body=%s", ErrUpstream, c.model, resp.StatusCode, compactBody(raw))
 	}
 
 	var parsed geminiResponse
@@ -374,7 +375,7 @@ func (c *Client) callOpenAICompat(ctx context.Context, sys, contextBlock string,
 		return "", fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("%w: status %d", ErrUpstream, resp.StatusCode)
+		return "", fmt.Errorf("%w: model=%s status=%d body=%s", ErrUpstream, c.model, resp.StatusCode, compactBody(raw))
 	}
 
 	var parsed openAIResponse
@@ -389,4 +390,12 @@ func (c *Client) callOpenAICompat(ctx context.Context, sys, contextBlock string,
 		return "", fmt.Errorf("%w: empty reply", ErrUpstream)
 	}
 	return reply, nil
+}
+
+func compactBody(raw []byte) string {
+	s := strings.Join(strings.Fields(string(raw)), " ")
+	if len(s) > 240 {
+		return s[:240] + "…"
+	}
+	return s
 }

@@ -49,7 +49,7 @@ TEMPO_ALLOWED_EMAILS=
 # Optional AI puzzle coach (Gemini AI Studio free tier by default):
 # Get a free key at https://aistudio.google.com/apikey
 TEMPO_AI_PROVIDER=gemini
-TEMPO_AI_MODEL=gemini-2.5-flash
+TEMPO_AI_MODEL=gemini-flash-latest
 TEMPO_AI_API_KEY=
 EOF
   chmod 600 "$ENV_FILE"
