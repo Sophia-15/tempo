@@ -64,10 +64,6 @@ export function usePuzzleWalkthrough(
     if (!puzzle || !done) return;
     let alive = true;
 
-    // Auto-open on miss or hint; show summary card + button on clean solve.
-    const shouldAutoOpen = !done.solved || !!done.missed || done.usedHint;
-    if (shouldAutoOpen) setOpen(true);
-
     void buildPuzzleWalkthrough(puzzle, wrongMoves).then((wt) => {
       if (!alive) return;
       setWalkthrough(wt);
