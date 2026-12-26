@@ -105,23 +105,6 @@ export function usePuzzleWalkthrough(
   return { walkthrough, open, setOpen, stepIndex, setStepIndex, whatIfIndex, setWhatIfIndex, addWhatIf, boardView };
 }
 
-/** Subtle legend shown under the board while stepping through the explanation. */
-export function WalkthroughBoardLegend() {
-  const s = t.puzzles;
-  return (
-    <div className="flex items-center gap-4 text-[13px] font-bold text-muted pt-2 px-0.5 select-none">
-      <span className="inline-flex items-center gap-1.5">
-        <span className="w-4 h-1.5 rounded-full inline-block" style={{ background: 'var(--coral)' }} aria-hidden />
-        {s.legendAttacks}
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <span className="w-4 h-1.5 rounded-full inline-block" style={{ background: 'var(--good)' }} aria-hidden />
-        {s.legendGuards}
-      </span>
-    </div>
-  );
-}
-
 /** Compact footer row: theme chips (after solve) + clickable #ID badge. */
 export function PuzzleMetaBar({ puzzle, revealed, right }: { puzzle: Puzzle; revealed: boolean; right?: React.ReactNode }) {
   const [copiedId, setCopiedId] = useState(false);

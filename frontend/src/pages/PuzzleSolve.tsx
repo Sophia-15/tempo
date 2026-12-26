@@ -27,7 +27,6 @@ import OttoCoach from '../components/OttoCoach';
 import {
   PuzzleMetaBar,
   PuzzleWalkthroughPanel,
-  WalkthroughBoardLegend,
   WhySummaryCard,
   usePuzzleWalkthrough,
   type WalkthroughBoardView,
@@ -302,27 +301,24 @@ function PuzzleBoard({ run, orientation, view }: { run: ReturnType<typeof useRun
   const solved = !view && fx !== 'off' && run.status === 'solved' && run.lastMove ? { square: run.lastMove.to, label: t.puzzles.solved } : null;
   // Neither a new puzzle nor a change of perspective may slide the pieces across the board.
   return (
-    <div>
-      <Board
-        key={`${run.boardNo}-${orientation}`}
-        fen={activeFen}
-        orientation={orientation}
-        lastMove={view ? view.lastMove : run.lastMove}
-        interactive={view ? false : run.canMove}
-        onMove={run.onMove}
-        arrows={view ? view.arrows : run.arrows}
-        highlights={view ? [] : run.highlights}
-        shake={view ? 0 : run.shake}
-        mate={mate}
-        check={check}
-        label={t.a11y.boards.puzzle}
-        outcome={!view && run.status === 'solved' ? run.side : null}
-        landing={view ? null : run.landing}
-        onLanding={run.onLanding}
-        solved={solved}
-      />
-      {view && <WalkthroughBoardLegend />}
-    </div>
+    <Board
+      key={`${run.boardNo}-${orientation}`}
+      fen={activeFen}
+      orientation={orientation}
+      lastMove={view ? view.lastMove : run.lastMove}
+      interactive={view ? false : run.canMove}
+      onMove={run.onMove}
+      arrows={view ? view.arrows : run.arrows}
+      highlights={view ? [] : run.highlights}
+      shake={view ? 0 : run.shake}
+      mate={mate}
+      check={check}
+      label={t.a11y.boards.puzzle}
+      outcome={!view && run.status === 'solved' ? run.side : null}
+      landing={view ? null : run.landing}
+      onLanding={run.onLanding}
+      solved={solved}
+    />
   );
 }
 
