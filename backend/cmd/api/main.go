@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/sophia/tempo-chess/backend/internal/ai"
 	"github.com/sophia/tempo-chess/backend/internal/auth"
 	"github.com/sophia/tempo-chess/backend/internal/chesscom"
 	"github.com/sophia/tempo-chess/backend/internal/config"
@@ -111,6 +112,8 @@ func run(logger *slog.Logger) error {
 	lichessSvc := lichess.NewService(db, lichess.NewClient())
 	lichessHandler := lichess.NewHandler(cfg, lichessSvc, audit, logger)
 
+	aiHandler := ai.NewHandler(cfg, ai.NewClient(cfg), audit, logger)
+
 	router := httpserver.NewRouter(httpserver.Dependencies{
 		Config: cfg,
 		DB:     db,
@@ -124,6 +127,7 @@ func run(logger *slog.Logger) error {
 				"service":        "tempo-api",
 				"version":        "1.0.0",
 				"google_oauth":   cfg.GoogleOAuthEnabled(),
+				"ai_enabled":     cfg.AIEnabled(),
 				"allowlist_only": len(cfg.AllowedEmails) > 0,
 			})
 		})
@@ -138,6 +142,7 @@ func run(logger *slog.Logger) error {
 		lessonHandler.Mount(api)
 		chessComHandler.Mount(api)
 		lichessHandler.Mount(api)
+		aiHandler.Mount(api)
 	})
 
 	srv := httpserver.NewHTTPServer(cfg.Addr, router)

@@ -35,6 +35,12 @@ type Config struct {
 	GoogleClientSecret string
 	GoogleRedirectURL  string
 	AllowedEmails      map[string]struct{}
+
+	// Optional AI puzzle coach (default: Gemini AI Studio). Never log AIAPIKey.
+	AIProvider string // gemini | groq | openai | openrouter
+	AIAPIKey   string
+	AIModel    string
+	AIBaseURL  string
 }
 
 // IsProduction returns true when TEMPO_ENV=production.
@@ -45,6 +51,11 @@ func (c *Config) IsProduction() bool {
 // GoogleOAuthEnabled returns true when Google OAuth credentials are configured.
 func (c *Config) GoogleOAuthEnabled() bool {
 	return c.GoogleClientID != "" && c.GoogleClientSecret != "" && c.GoogleRedirectURL != ""
+}
+
+// AIEnabled returns true when an AI provider API key is configured.
+func (c *Config) AIEnabled() bool {
+	return c.AIAPIKey != ""
 }
 
 // EmailAllowed checks the personal-server email allowlist.
@@ -166,6 +177,10 @@ func Load(envFile string) (*Config, error) {
 		GoogleClientSecret: strings.TrimSpace(os.Getenv("TEMPO_GOOGLE_CLIENT_SECRET")),
 		GoogleRedirectURL:  strings.TrimSpace(os.Getenv("TEMPO_GOOGLE_REDIRECT_URL")),
 		AllowedEmails:      allowedEmails,
+		AIProvider:         strings.ToLower(getEnv("TEMPO_AI_PROVIDER", "gemini")),
+		AIAPIKey:           strings.TrimSpace(os.Getenv("TEMPO_AI_API_KEY")),
+		AIModel:            strings.TrimSpace(os.Getenv("TEMPO_AI_MODEL")),
+		AIBaseURL:          strings.TrimRight(strings.TrimSpace(os.Getenv("TEMPO_AI_BASE_URL")), "/"),
 	}, nil
 }
 

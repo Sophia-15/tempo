@@ -24,6 +24,7 @@ import PuzzleQueue from '../components/PuzzleQueue';
 import { usePrefs } from '../lib/prefs';
 import type { LandingCue } from '../lib/reactions';
 import OttoCoach from '../components/OttoCoach';
+import { PuzzleExplain, PuzzleMetaBar } from '../components/PuzzleExplain';
 
 type Mode = 'rated' | 'daily' | 'rush' | 'custom' | 'opening';
 /** `solved` is a clean solve; `missed` means a wrong move came first, then the solution. */
@@ -49,6 +50,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
   const [shake, setShake] = useState(0);
   const [feedback, setFeedback] = useState<'good' | 'bad' | null>(null);
   const [arrows, setArrows] = useState<Arrow[]>([]);
+  const [wrongMoves, setWrongMoves] = useState<string[]>([]);
   /** Reaction to a move (Settings > Puzzle reactions): asked for when the move is made... */
   const [landing, setLanding] = useState<LandingCue | null>(null);
   /** ...and started by the board once the piece has landed, which is when Otto and the sound go. */
@@ -98,6 +100,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     setHintAfterMiss(false);
     setFeedback(null);
     setArrows([]);
+    setWrongMoves([]);
     setLanding(null);
     setLanded(null);
     const id = window.setTimeout(() => {
@@ -147,6 +150,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
     const ok = uci === expected || (isLast && c.isCheckmate());
     if (!ok) {
       setFeedback('bad');
+      setWrongMoves((prev) => (prev.includes(m.san) ? prev : [...prev, m.san]));
       // A wrong move reacts in both "every move" and "last move only": it is the moment to notice.
       if (fx !== 'off') react({ square: bm.to, correct: false, final: false });
       if (retry) {
@@ -204,7 +208,7 @@ function useRunner(puzzle: Puzzle | null, onFinish: (r: RunResult) => void, retr
   const highlights = puzzle && status === 'playing' && hintLevel >= 1 ? [puzzle.moves[k].slice(0, 2)] : [];
 
   const canMove = status === 'playing' && !undoing;
-  return { fen, lastMove, status, canMove, onMove, hint, hintLevel, hintAfterMiss, shake, feedback, arrows, highlights, landing, landed, onLanding, side, done, practice, flush, replay, boardNo };
+  return { fen, lastMove, status, canMove, onMove, hint, hintLevel, hintAfterMiss, shake, feedback, arrows, highlights, landing, landed, onLanding, side, done, practice, flush, replay, boardNo, wrongMoves };
 }
 
 /** The rating change of the puzzle on the board. One that arrives after the player moved on is dropped. */
@@ -451,6 +455,8 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
         {mode === 'rated' && run.hintLevel > 0 && !run.done && !run.practice && (
           <p role="status" className="text-sm text-muted">{rated && run.hintAfterMiss ? t.puzzles.hintAfterMiss : t.puzzles.hintUnrated}</p>
         )}
+        <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
+        {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
       </div>
     } />
   );
@@ -727,6 +733,8 @@ function Custom() {
           {puzzle && <Stat label={t.puzzles.custom}>{puzzle.rating}</Stat>}
           <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
         </div>
+        {puzzle && <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />}
+        {puzzle && run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
       </div>
     } />
   );
@@ -797,6 +805,8 @@ function OpeningPuzzles() {
           <Stat label={rep?.name ?? t.openings.modes.puzzles}>{puzzle.rating}</Stat>
           <Stat label={t.puzzles.solved.replace('!', '')}>{count.solved}/{count.tried}</Stat>
         </div>
+        <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
+        {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
       </div>
     } />
   );
@@ -924,6 +934,7 @@ function OwnRun({ queue, all, back, onAgain }: {
             <Link to={reviewUrl(puzzle.gameId, missed || run.done ? puzzle.ply : puzzle.ply - 1)}
               className="shrink-0 font-extrabold text-[var(--cobalt-text)] no-underline hover:underline">{s.seeGame}</Link>
           </div>
+          {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
         </div>
       </div>
     } />

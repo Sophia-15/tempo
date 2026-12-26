@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { ArrowDownUp, ChevronLeft, ChevronRight, ClipboardPaste, Cpu, RotateCcw, X } from 'lucide-react';
 import Board, { checkSquare, mateSquare, stalemateSquare, type BoardMove } from '../components/Board';
@@ -12,10 +13,37 @@ import { ANALYSIS_DEPTH, ENGINE_NAME, engine, evaluate, whiteCp, whiteMate, type
 import { playMoveSound } from '../lib/sound';
 
 export default function Analysis() {
-  const [startFen, setStartFen] = useState(new Chess().fen());
-  const [sans, setSans] = useState<string[]>([]);
+  const [searchParams] = useSearchParams();
+  const initial = useMemo(() => {
+    const rawFen = searchParams.get('fen')?.trim();
+    const rawMoves = searchParams.get('moves')?.trim();
+    const rawFlip = searchParams.get('flip');
+    let fen = new Chess().fen();
+    const moves: string[] = [];
+    if (rawFen) {
+      try {
+        const c = new Chess(rawFen);
+        fen = c.fen();
+        if (rawMoves) {
+          for (const tok of rawMoves.split(/\s+/)) {
+            if (!tok) continue;
+            const m = tok.length >= 4 && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(tok)
+              ? c.move({ from: tok.slice(0, 2), to: tok.slice(2, 4), promotion: tok[4] })
+              : c.move(tok);
+            if (m) moves.push(m.san);
+          }
+        }
+      } catch {
+        // Fallback to standard starting position on invalid URL params.
+      }
+    }
+    return { fen, moves, flip: rawFlip === '1' || rawFlip === 'b' };
+  }, [searchParams]);
+
+  const [startFen, setStartFen] = useState(initial.fen);
+  const [sans, setSans] = useState<string[]>(initial.moves);
   const [ply, setPly] = useState(0);
-  const [flip, setFlip] = useState(false);
+  const [flip, setFlip] = useState(initial.flip);
   const [loadingPosition, setLoadingPosition] = useState(false);
   const [engineError, setEngineError] = useState(false);
   const [input, setInput] = useState('');

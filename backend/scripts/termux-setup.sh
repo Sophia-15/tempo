@@ -45,6 +45,12 @@ TEMPO_GOOGLE_REDIRECT_URL=http://127.0.0.1:8080/api/v1/auth/oauth/google/callbac
 
 # Recommended personal lock: restrict Google login to your own email(s):
 TEMPO_ALLOWED_EMAILS=
+
+# Optional AI puzzle coach (Gemini AI Studio free tier by default):
+# Get a free key at https://aistudio.google.com/apikey
+TEMPO_AI_PROVIDER=gemini
+TEMPO_AI_MODEL=gemini-2.5-flash
+TEMPO_AI_API_KEY=
 EOF
   chmod 600 "$ENV_FILE"
   echo "==> Created private $ENV_FILE (0600) with fresh 256-bit secrets."
