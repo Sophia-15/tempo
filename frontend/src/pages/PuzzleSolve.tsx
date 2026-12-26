@@ -24,7 +24,14 @@ import PuzzleQueue from '../components/PuzzleQueue';
 import { usePrefs } from '../lib/prefs';
 import type { LandingCue } from '../lib/reactions';
 import OttoCoach from '../components/OttoCoach';
-import { PuzzleExplain, PuzzleMetaBar } from '../components/PuzzleExplain';
+import {
+  PuzzleMetaBar,
+  PuzzleWalkthroughPanel,
+  WalkthroughBoardLegend,
+  WhySummaryCard,
+  usePuzzleWalkthrough,
+  type WalkthroughBoardView,
+} from '../components/PuzzleExplain';
 
 type Mode = 'rated' | 'daily' | 'rush' | 'custom' | 'opening';
 /** `solved` is a clean solve; `missed` means a wrong move came first, then the solution. */
@@ -282,20 +289,41 @@ function useTicker(active: boolean) {
   return s;
 }
 
-function PuzzleBoard({ run, orientation }: { run: ReturnType<typeof useRunner>; orientation: 'white' | 'black' }) {
+function PuzzleBoard({ run, orientation, view }: { run: ReturnType<typeof useRunner>; orientation: 'white' | 'black'; view?: WalkthroughBoardView | null }) {
   const fx = usePrefs((s) => s.puzzleFx);
+  const activeFen = view?.fen ?? run.fen;
   // Once per position, not on every tick of the timer.
   const [mate, check] = useMemo(() => {
-    if (!run.fen) return [null, null];
-    const m = mateSquare(run.fen);
-    return [m, m ? null : checkSquare(run.fen)];
-  }, [run.fen]);
-  if (!run.fen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
-  const solved = fx !== 'off' && run.status === 'solved' && run.lastMove ? { square: run.lastMove.to, label: t.puzzles.solved } : null;
+    if (!activeFen) return [null, null];
+    const m = mateSquare(activeFen);
+    return [m, m ? null : checkSquare(activeFen)];
+  }, [activeFen]);
+  if (!activeFen) return <div className="aspect-square rounded-[10px] bg-card-soft" />;
+  const solved = !view && fx !== 'off' && run.status === 'solved' && run.lastMove ? { square: run.lastMove.to, label: t.puzzles.solved } : null;
   // Neither a new puzzle nor a change of perspective may slide the pieces across the board.
-  return <Board key={`${run.boardNo}-${orientation}`} fen={run.fen} orientation={orientation} lastMove={run.lastMove} interactive={run.canMove} onMove={run.onMove}
-    arrows={run.arrows} highlights={run.highlights} shake={run.shake} mate={mate} check={check} label={t.a11y.boards.puzzle}
-    outcome={run.status === 'solved' ? run.side : null} landing={run.landing} onLanding={run.onLanding} solved={solved} />;
+  return (
+    <div>
+      <Board
+        key={`${run.boardNo}-${orientation}`}
+        fen={activeFen}
+        orientation={orientation}
+        lastMove={view ? view.lastMove : run.lastMove}
+        interactive={view ? false : run.canMove}
+        onMove={run.onMove}
+        arrows={view ? view.arrows : run.arrows}
+        highlights={view ? [] : run.highlights}
+        shake={view ? 0 : run.shake}
+        mate={mate}
+        check={check}
+        label={t.a11y.boards.puzzle}
+        outcome={!view && run.status === 'solved' ? run.side : null}
+        landing={view ? null : run.landing}
+        onLanding={run.onLanding}
+        solved={solved}
+      />
+      {view && <WalkthroughBoardLegend />}
+    </div>
+  );
 }
 
 /**
@@ -419,6 +447,7 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
   }, [puzzle, record, mode, rated, setDelta]);
   const run = useRunner(dailyDone ? null : puzzle, onFinish);
   const ticking = useTicker(run.status === 'playing' && mode === 'rated');
+  const wt = usePuzzleWalkthrough(dailyDone ? null : puzzle, run.done, run.wrongMoves);
 
   if (loading && !puzzle) {
     const copy = mode === 'daily' ? t.loading.pages.daily : { title: t.loading.puzzlesTitle, sub: t.loading.puzzlesSub };
@@ -434,30 +463,40 @@ function Single({ mode }: { mode: 'rated' | 'daily' }) {
     );
   }
 
+  const onNextSingle = () => {
+    run.flush();
+    if (mode === 'daily') navigate('/puzzles');
+    else void loadNext();
+  };
+
   return (
-    <Layout board={<PuzzleBoard run={run} orientation={orientation} />} panel={
-      <div className="card flex flex-col gap-5">
-        <Coach run={run} puzzle={puzzle} speed={mode === 'rated' && run.done ? speedOf(puzzle, run.done.seconds) : undefined} />
-        <PuzzleActions run={run} onNext={mode === 'daily' ? () => navigate('/puzzles') : loadNext}
-          nextLabel={mode === 'daily' ? t.puzzles.title : t.puzzles.nextPuzzle} />
-        <div className="puzzle-stats">
-          <PlayerPuzzleRating delta={mode === 'rated' && run.done && !run.practice ? delta : null} />
-          <Stat label={mode === 'daily' ? t.puzzles.daily : t.puzzles.diff[player.settings.difficulty]}>{puzzle.rating}</Stat>
-          {mode === 'rated' && (
-            <>
-              <Stat label={t.puzzles.timeTarget(fmt(targetSeconds(puzzle)))}>
-                <span style={{ color: run.status === 'playing' && ticking > targetSeconds(puzzle) ? 'var(--bad-text)' : undefined }}>{fmt(ticking)}</span>
-              </Stat>
-              <PuzzleRatingToggle hinted={run.hintLevel > 0 && !run.hintAfterMiss && !run.practice} locked={run.hintAfterMiss || run.feedback !== null || !!run.done || run.practice} />
-            </>
+    <Layout board={<PuzzleBoard run={run} orientation={orientation} view={wt.boardView} />} panel={
+      wt.open && wt.walkthrough ? (
+        <PuzzleWalkthroughPanel puzzle={puzzle} wrongMoves={run.wrongMoves} ctrl={wt} onNextPuzzle={onNextSingle} />
+      ) : (
+        <div className="card flex flex-col gap-5">
+          <Coach run={run} puzzle={puzzle} speed={mode === 'rated' && run.done ? speedOf(puzzle, run.done.seconds) : undefined} />
+          <PuzzleActions run={run} onNext={mode === 'daily' ? () => navigate('/puzzles') : loadNext}
+            nextLabel={mode === 'daily' ? t.puzzles.title : t.puzzles.nextPuzzle} />
+          <div className="puzzle-stats">
+            <PlayerPuzzleRating delta={mode === 'rated' && run.done && !run.practice ? delta : null} />
+            <Stat label={mode === 'daily' ? t.puzzles.daily : t.puzzles.diff[player.settings.difficulty]}>{puzzle.rating}</Stat>
+            {mode === 'rated' && (
+              <>
+                <Stat label={t.puzzles.timeTarget(fmt(targetSeconds(puzzle)))}>
+                  <span style={{ color: run.status === 'playing' && ticking > targetSeconds(puzzle) ? 'var(--bad-text)' : undefined }}>{fmt(ticking)}</span>
+                </Stat>
+                <PuzzleRatingToggle hinted={run.hintLevel > 0 && !run.hintAfterMiss && !run.practice} locked={run.hintAfterMiss || run.feedback !== null || !!run.done || run.practice} />
+              </>
+            )}
+          </div>
+          {mode === 'rated' && run.hintLevel > 0 && !run.done && !run.practice && (
+            <p role="status" className="text-sm text-muted">{rated && run.hintAfterMiss ? t.puzzles.hintAfterMiss : t.puzzles.hintUnrated}</p>
           )}
+          {run.done && <WhySummaryCard ctrl={wt} />}
+          <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
         </div>
-        {mode === 'rated' && run.hintLevel > 0 && !run.done && !run.practice && (
-          <p role="status" className="text-sm text-muted">{rated && run.hintAfterMiss ? t.puzzles.hintAfterMiss : t.puzzles.hintUnrated}</p>
-        )}
-        <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
-        {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
-      </div>
+      )
     } />
   );
 }
@@ -658,6 +697,7 @@ function Custom() {
     await record('custom', puzzle, r);
   }, [puzzle, record]);
   const run = useRunner(phase === 'run' ? puzzle : null, onFinish);
+  const wt = usePuzzleWalkthrough(phase === 'run' ? puzzle : null, run.done, run.wrongMoves);
 
   if (phase === 'setup') {
     const from = params.get('from');
@@ -724,18 +764,22 @@ function Custom() {
   }
 
   return (
-    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
-      <div className="card flex flex-col gap-5">
-        {puzzle && <Coach run={run} puzzle={puzzle} />}
-        <PuzzleActions run={run} onNext={next} />
-        <div className="puzzle-stats">
-          <PlayerPuzzleRating />
-          {puzzle && <Stat label={t.puzzles.custom}>{puzzle.rating}</Stat>}
-          <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
+    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} view={wt.boardView} />} panel={
+      puzzle && wt.open && wt.walkthrough ? (
+        <PuzzleWalkthroughPanel puzzle={puzzle} wrongMoves={run.wrongMoves} ctrl={wt} onNextPuzzle={() => { run.flush(); void next(); }} />
+      ) : (
+        <div className="card flex flex-col gap-5">
+          {puzzle && <Coach run={run} puzzle={puzzle} />}
+          <PuzzleActions run={run} onNext={next} />
+          <div className="puzzle-stats">
+            <PlayerPuzzleRating />
+            {puzzle && <Stat label={t.puzzles.custom}>{puzzle.rating}</Stat>}
+            <SecondaryButton className="!min-h-[44px]" onClick={() => setPhase('setup')}>{t.puzzles.customThemes}</SecondaryButton>
+          </div>
+          {puzzle && run.done && <WhySummaryCard ctrl={wt} />}
+          {puzzle && <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />}
         </div>
-        {puzzle && <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />}
-        {puzzle && run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
-      </div>
+      )
     } />
   );
 }
@@ -780,6 +824,7 @@ function OpeningPuzzles() {
     setCount((c) => ({ solved: c.solved + (r.solved ? 1 : 0), tried: c.tried + 1 }));
   }, [puzzle, record]);
   const run = useRunner(puzzle, onFinish);
+  const wt = usePuzzleWalkthrough(puzzle, run.done, run.wrongMoves);
 
   if (!loaded) {
     return (
@@ -796,18 +841,22 @@ function OpeningPuzzles() {
     <p>{t.puzzles.noneFound}</p>
   </Card>;
   return (
-    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
-      <div className="card flex flex-col gap-5">
-        <Coach run={run} puzzle={puzzle} />
-        <PuzzleActions run={run} onNext={next} />
-        <div className="puzzle-stats">
-          <PlayerPuzzleRating />
-          <Stat label={rep?.name ?? t.openings.modes.puzzles}>{puzzle.rating}</Stat>
-          <Stat label={t.puzzles.solved.replace('!', '')}>{count.solved}/{count.tried}</Stat>
+    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} view={wt.boardView} />} panel={
+      wt.open && wt.walkthrough ? (
+        <PuzzleWalkthroughPanel puzzle={puzzle} wrongMoves={run.wrongMoves} ctrl={wt} onNextPuzzle={() => { run.flush(); void next(); }} />
+      ) : (
+        <div className="card flex flex-col gap-5">
+          <Coach run={run} puzzle={puzzle} />
+          <PuzzleActions run={run} onNext={next} />
+          <div className="puzzle-stats">
+            <PlayerPuzzleRating />
+            <Stat label={rep?.name ?? t.openings.modes.puzzles}>{puzzle.rating}</Stat>
+            <Stat label={t.puzzles.solved.replace('!', '')}>{count.solved}/{count.tried}</Stat>
+          </div>
+          {run.done && <WhySummaryCard ctrl={wt} />}
+          <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
         </div>
-        <PuzzleMetaBar puzzle={puzzle} revealed={!!run.done} />
-        {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
-      </div>
+      )
     } />
   );
 }
@@ -888,6 +937,7 @@ function OwnRun({ queue, all, back, onAgain }: {
     recordOwn(puzzle, r).catch(() => setFailed(true));
   }, [puzzle, recordOwn]);
   const run = useRunner(puzzle, onFinish);
+  const wt = usePuzzleWalkthrough(puzzle, run.done, run.wrongMoves);
 
   if (!puzzle) {
     const last = queue[queue.length - 1];
@@ -915,28 +965,32 @@ function OwnRun({ queue, all, back, onAgain }: {
   const game = gameOf(puzzle);
   const move = s.move(puzzleMoveNo(puzzle));
   return (
-    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} />} panel={
-      <div className="own-solve">
-        <Coach run={run} puzzle={puzzle} kicker={queue.length > 1 ? `${s.count(i + 1, queue.length)} · ${move}` : move}
-          note={missed ? s.ask.missed(puzzle.playedSan) : puzzle.mistake === 'found' ? s.ask.found : s.ask.checkmate} />
-        <div className="card flex flex-col gap-4 !p-5">
-          {queue.length > 1 && (
-            <div className="own-steps" aria-hidden>
-              {queue.map((q, n) => <span key={q.id} className={n < i || (n === i && !!run.done) ? 'done' : n === i ? 'now' : undefined} />)}
+    <Layout board={<PuzzleBoard run={run} orientation={run.side === 'w' ? 'white' : 'black'} view={wt.boardView} />} panel={
+      wt.open && wt.walkthrough ? (
+        <PuzzleWalkthroughPanel puzzle={puzzle} wrongMoves={run.wrongMoves} ctrl={wt} onNextPuzzle={() => { run.flush(); setI(i + 1); }} />
+      ) : (
+        <div className="own-solve">
+          <Coach run={run} puzzle={puzzle} kicker={queue.length > 1 ? `${s.count(i + 1, queue.length)} · ${move}` : move}
+            note={missed ? s.ask.missed(puzzle.playedSan) : puzzle.mistake === 'found' ? s.ask.found : s.ask.checkmate} />
+          <div className="card flex flex-col gap-4 !p-5">
+            {queue.length > 1 && (
+              <div className="own-steps" aria-hidden>
+                {queue.map((q, n) => <span key={q.id} className={n < i || (n === i && !!run.done) ? 'done' : n === i ? 'now' : undefined} />)}
+              </div>
+            )}
+            {failed && <p role="alert" className="font-bold text-[var(--bad-text)]">{s.notSaved}</p>}
+            <PuzzleActions run={run} onNext={() => setI(i + 1)} nextLabel={i + 1 < queue.length ? t.puzzles.nextPuzzle : s.finish} />
+            <div className="own-from flex items-center gap-2.5 text-[16px]">
+              <PlayerAvatar name={game.name} avatar={game.avatar} size={36} colorful />
+              <span className="flex-1 min-w-0 text-muted break-words leading-tight">{game.title}</span>
+              {/* Before a good move is found again, the link stops just short of showing it. */}
+              <Link to={reviewUrl(puzzle.gameId, missed || run.done ? puzzle.ply : puzzle.ply - 1)}
+                className="shrink-0 font-extrabold text-[var(--cobalt-text)] no-underline hover:underline">{s.seeGame}</Link>
             </div>
-          )}
-          {failed && <p role="alert" className="font-bold text-[var(--bad-text)]">{s.notSaved}</p>}
-          <PuzzleActions run={run} onNext={() => setI(i + 1)} nextLabel={i + 1 < queue.length ? t.puzzles.nextPuzzle : s.finish} />
-          <div className="own-from flex items-center gap-2.5 text-[16px]">
-            <PlayerAvatar name={game.name} avatar={game.avatar} size={36} colorful />
-            <span className="flex-1 min-w-0 text-muted break-words leading-tight">{game.title}</span>
-            {/* Before a good move is found again, the link stops just short of showing it. */}
-            <Link to={reviewUrl(puzzle.gameId, missed || run.done ? puzzle.ply : puzzle.ply - 1)}
-              className="shrink-0 font-extrabold text-[var(--cobalt-text)] no-underline hover:underline">{s.seeGame}</Link>
+            {run.done && <WhySummaryCard ctrl={wt} />}
           </div>
-          {run.done && <PuzzleExplain puzzle={puzzle} wrongMoves={run.wrongMoves} />}
         </div>
-      </div>
+      )
     } />
   );
 }

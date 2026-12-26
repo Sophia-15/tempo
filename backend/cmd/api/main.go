@@ -112,7 +112,7 @@ func run(logger *slog.Logger) error {
 	lichessSvc := lichess.NewService(db, lichess.NewClient())
 	lichessHandler := lichess.NewHandler(cfg, lichessSvc, audit, logger)
 
-	aiHandler := ai.NewHandler(cfg, ai.NewClient(cfg), audit, logger)
+	aiHandler := ai.NewHandler(cfg, ai.NewClient(cfg), ai.NewStore(db), audit, logger)
 
 	router := httpserver.NewRouter(httpserver.Dependencies{
 		Config: cfg,
